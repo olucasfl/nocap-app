@@ -79,6 +79,7 @@
 | 082 | [Mini Golf](082-mini-golf.md) | 5 | feito (14/11/2026): física portada, 20 fases do Open Golf, garagem da bola, melhor marca na conta e sala online; falta validar em aparelhos reais |
 | 083 | [Night Hunt](083-night-hunt.md) | 5 | fase 2 feita (15/11/2026): 5 heróis, 3 mapas, 15 melhorias, 7 evoluções, reroll/pular/banir, 51 conquistas, save na conta, robô e testes de tela; falta confirmar a licença da arte e ranking/Daily |
 | 084 | [Night Hunt, fase 3](084-night-hunt-fase-3.md) | 5 | implementada (15/11/2026): 10 armas e 3 passivos novos com evoluções, empurrão, separação, obstáculos, chefe final por mapa e modo infinito, heróis refeitos, bestiário e guia; falta calibrar jogando |
+| 091 | [Interações entre pessoas](091-interacoes-sociais.md) | 7 | aprovada (30/11/2026): expulsar e chat padronizados em todos os jogos, amigos online chamáveis em grupo, cartão e lista únicos de pessoas, convites premium, jogar de novo, assistir, liderança, silenciar/bloquear, chat com menção e avisos "por que não posso"; fase 1 em andamento |
 
 Status: rascunho → aprovada → em andamento → concluída. Criar uma nova: `/spec <nome>`.
 | 085 | [Fox GP, Arcade com poderes](085-fox-gp-poderes.md) | 5 | etapas 0 a 5 feitas, offline e online (16/11/2026): vitrine, lógica, caixas, 12 itens, dois modos, bots, sons e sala; falta calibrar jogando e testar o celular |
