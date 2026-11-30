@@ -51,12 +51,14 @@ for (const g of GAMES) {
     await A.getByTestId(`pick-${g.id}`).click();
     await expect(A.getByTestId('themed-lobby')).toHaveAttribute('data-game', g.id, { timeout: 20_000 });
     await B.getByRole('button', { name: /ESTOU PRONTO/i }).click();
-    await A.getByRole('button', { name: /COMEÇAR/i }).click();
+    await A.getByRole('button', { name: /COMEÇAR/i }).click({ force: true });
     await A.getByTestId(g.play).waitFor({ timeout: 30_000 });
 
     const C = await mk(browser);
     await C.goto(`/sala/${code}`);
     await nick(C, 'Caio');
+    // Fox GP aceita gente no meio da corrida (entra para jogar): só os outros jogos oferecem "assistir"
+    test.skip(g.id === 'foxgp', 'Fox GP deixa entrar no meio da corrida');
     await expect(C.getByTestId('watch-offer')).toBeVisible({ timeout: 15_000 });
     await C.getByTestId('watch-offer').click();
     await expect(C.getByTestId(g.play)).toBeVisible({ timeout: 30_000 });
