@@ -102,22 +102,22 @@ export function SpectatorRoom({ snapshot }: { snapshot: RoomSnapshot }) {
   const final = snapshot.phase === 'final' ? (snapshot.final ?? []) : null;
   return (
     <section
-      className="sp"
+      className="spr"
       data-testid="spectator-room"
       aria-label="Assistindo a sala"
       style={{ ['--sp-a' as string]: theme.a, ['--sp-b' as string]: theme.b, ...themeVars(snapshot.game) }}
     >
-      <header className="sp-hero">
+      <header className="spr-hero">
         <GameCover game={snapshot.game} label={false} />
-        <div className="sp-hero-txt">
-          <span className="sp-chip mono">ASSISTINDO</span>
+        <div className="spr-hero-txt">
+          <span className="spr-chip mono">ASSISTINDO</span>
           <h1>{ROOM_GAME_LABEL[snapshot.game] ?? 'Sala'}</h1>
           <span className="mono sp-code">Sala {snapshot.code} · {snapshot.members.length} jogando</span>
         </div>
       </header>
 
-      <p className={`sp-phase${playing ? ' live' : ''}`} data-testid="sp-phase">
-        {playing && <i className="sp-dot" aria-hidden="true" />}
+      <p className={`spr-phase${playing ? ' live' : ''}`} data-testid="sp-phase">
+        {playing && <i className="spr-dot" aria-hidden="true" />}
         <span>
           {PHASE[snapshot.phase] ?? 'Partida em andamento'}
           {snapshot.round && playing ? ` · rodada ${snapshot.round.index + 1} de ${snapshot.round.total}` : ''}
@@ -136,12 +136,12 @@ export function SpectatorRoom({ snapshot }: { snapshot: RoomSnapshot }) {
       )}
 
       {live && !final && (
-        <section className="sp-card" aria-label={live.title}>
+        <section className="spr-card" aria-label={live.title}>
           <h2>{live.title}</h2>
-          <ol className="sp-rows" data-testid="sp-live">
+          <ol className="spr-rows" data-testid="sp-live">
             {live.rows.map((r, i) => (
               <li key={r.id} className={i === 0 ? 'lead' : ''}>
-                <span className="sp-pos mono">{i + 1}</span>
+                <span className="spr-pos mono">{i + 1}</span>
                 <b>{r.label}</b>
                 <span className="mono">{r.value}</span>
               </li>
@@ -150,29 +150,29 @@ export function SpectatorRoom({ snapshot }: { snapshot: RoomSnapshot }) {
         </section>
       )}
 
-      <details className="sp-card sp-people" open={peopleOpen} onToggle={(e) => setPeopleOpen(e.currentTarget.open)}>
+      <details className="spr-card sp-people" open={peopleOpen} onToggle={(e) => setPeopleOpen(e.currentTarget.open)}>
         <summary>
           <h2>Quem está na sala · {snapshot.members.length}</h2>
         </summary>
         {peopleOpen && <PeopleList snapshot={snapshot} me={me} />}
       </details>
 
-      <div className="sp-actions">
+      <div className="spr-actions">
         {entry.error && (
           <p className="acc-failure mono" role="alert">
             {entry.error}
           </p>
         )}
         {canJoin ? (
-          <button type="button" className="sp-join" data-testid="sp-join" disabled={entry.busy} onClick={() => void joinToPlay()}>
+          <button type="button" className="spr-join" data-testid="sp-join" disabled={entry.busy} onClick={() => void joinToPlay()}>
             {entry.busy ? 'Entrando...' : 'Entrar para jogar'}
           </button>
         ) : (
-          <p className="sp-hint mono" data-testid="sp-hint">
+          <p className="spr-hint mono" data-testid="sp-hint">
             {full && !playing ? 'A sala está cheia. Continue assistindo: se abrir uma vaga, o botão aparece aqui.' : 'Você entra para jogar no próximo lobby, se houver vaga.'}
           </p>
         )}
-        <button type="button" className="sp-leave" data-testid="sp-leave" onClick={exit}>
+        <button type="button" className="spr-leave" data-testid="sp-leave" onClick={exit}>
           Parar de assistir
         </button>
       </div>

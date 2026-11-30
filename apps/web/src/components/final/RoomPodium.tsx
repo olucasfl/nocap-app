@@ -36,12 +36,12 @@ export function RoomPodium({
   const rest = rows.filter((r) => r.placement > 3);
   const iWon = !!me && winners.some((w) => w.userId === me);
   return (
-    <section className="rp" aria-label="Resultado final" data-testid={testId}>
-      <h2 className="rp-winner">
+    <section className="rpd" aria-label="Resultado final" data-testid={testId}>
+      <h2 className="rpd-winner">
         <small className="mono">{iWon ? 'VOCÊ VENCEU' : winners.length > 1 ? 'EMPATE NO TOPO' : 'VENCEDOR'}</small>
         {winners.map((r) => nameOf(r)).join(' e ') || 'Sem vencedor'}
       </h2>
-      <ol className="rp-podium" aria-label="Pódio">
+      <ol className="rpd-podium" aria-label="Pódio">
         {steps.map(({ place, rows: group }) => (
           <li key={place} className={`step p${place}`}>
             <span className="medal" data-medal={MEDAL[place - 1]} aria-label={`${place}º lugar`}>
@@ -58,7 +58,7 @@ export function RoomPodium({
         ))}
       </ol>
       {rest.length > 0 && (
-        <ol className="rp-rows" start={4}>
+        <ol className="rpd-rows" start={4}>
           {rest.map((r) => (
             <li key={r.userId} className={r.userId === me ? 'me' : ''}>
               <span className="pos mono">{r.placement}</span>

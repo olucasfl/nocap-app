@@ -28,8 +28,6 @@ test('duas janelas: sala, tacada replicada, placar e pódio', async ({ browser }
     return p;
   };
   const A = await mk();
-  A.on('console', (m) => { if (m.type() === 'error' || /gshot|erro/i.test(m.text())) console.log('A:', m.text()); });
-  A.on('pageerror', (e) => console.log('A pageerror:', e.message));
   await A.goto('/minigolf');
   await A.getByRole('button', { name: 'Agora não' }).click({ timeout: 8000 }).catch(() => undefined);
   await A.getByTestId('mg-online').click();

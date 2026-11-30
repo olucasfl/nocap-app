@@ -1,5 +1,5 @@
 /* Fim de partida de sala (spec 091): vencedor, pódio com medalhas e lista; só opacity/transform animam */
-.rp {
+.rpd {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -8,14 +8,14 @@
   background: rgba(255, 255, 255, 0.07);
   border: 2px solid color-mix(in srgb, var(--rp-a) 60%, transparent);
 }
-.rp-winner {
+.rpd-winner {
   margin: 0;
   text-align: center;
   font: 900 clamp(30px, 8vw, 52px) / 1 var(--font-display);
   text-transform: uppercase;
   color: var(--rp-a);
 }
-.rp-winner small {
+.rpd-winner small {
   display: block;
   margin-bottom: 4px;
   font-size: 12px;
@@ -23,7 +23,7 @@
   color: var(--rp-ink, #f4f6fb);
   opacity: 0.8;
 }
-.rp-podium {
+.rpd-podium {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -32,7 +32,7 @@
   justify-content: center;
   gap: 8px;
 }
-.rp-podium .step {
+.rpd-podium .step {
   flex: 1;
   max-width: 200px;
   display: flex;
@@ -47,27 +47,27 @@
   transform-origin: bottom;
   animation: sp-rise 0.5s cubic-bezier(0.2, 1.2, 0.4, 1) both;
 }
-.rp-podium .p1 {
+.rpd-podium .p1 {
   min-height: 190px;
   background: var(--rp-a);
   color: #111;
 }
-.rp-podium .p2 {
+.rpd-podium .p2 {
   min-height: 150px;
   animation-delay: 0.12s;
 }
-.rp-podium .p3 {
+.rpd-podium .p3 {
   min-height: 120px;
   animation-delay: 0.24s;
 }
-.rp-podium .name {
+.rpd-podium .name {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font: 900 18px/1.1 var(--font-display);
 }
-.rp-podium .pts {
+.rpd-podium .pts {
   font-size: 13px;
   font-weight: 800;
 }
@@ -92,10 +92,10 @@
   background: #e0955a;
 }
 
-.rp {
+.rpd {
   color: var(--rp-ink, #f4f6fb);
 }
-.rp-rows {
+.rpd-rows {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -103,7 +103,7 @@
   flex-direction: column;
   gap: 6px;
 }
-.rp-rows li {
+.rpd-rows li {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -112,11 +112,11 @@
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.1);
 }
-.rp-rows li.me {
+.rpd-rows li.me {
   background: var(--rp-a);
   color: #111;
 }
-.rp-rows b {
+.rpd-rows b {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -124,7 +124,7 @@
   white-space: nowrap;
   font: 900 17px/1.1 var(--font-display);
 }
-.rp-rows .pos {
+.rpd-rows .pos {
   flex: none;
   display: grid;
   place-items: center;
@@ -134,11 +134,11 @@
   background: #111;
   color: #fff;
 }
-.rp-podium .name.me::after {
+.rpd-podium .name.me::after {
   content: ' (você)';
   font-weight: 700;
 }
-.rp-podium .sw {
+.rpd-podium .sw {
   display: inline-block;
   width: 12px;
   height: 12px;
@@ -153,7 +153,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rp-podium .step {
+  .rpd-podium .step {
     animation: none;
   }
 }
