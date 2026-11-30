@@ -4,6 +4,8 @@ import { FS_MAP_NAMES, FS_MATCH_BOTS, FS_MATCH_MINUTES, FS_POINTS, type FsMapId 
 import { ChatPanel } from '@/components/Chat';
 import { chatColor } from '@/components/GameChat';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { WhyDialog } from '@/components/WhyDialog';
+import { reasonsFromHint } from '@/lib/social';
 import { MIN_SEARCH, fetchFriends, searchUsers } from '@/lib/friends';
 import { useAuth } from '@/lib/auth';
 import { PlayerCard, relationBadge } from '@/components/PlayerCard';
@@ -204,6 +206,7 @@ export function CounterFoxLobby({ snapshot }: { snapshot: RoomSnapshot }) {
   const specs = snapshot.members.filter((m) => bomb && teams[m.id] === 2);
   const humans = snapshot.members.length - specs.length;
   const h = hint(snapshot);
+  const [why, setWhy] = useState(false);
   const err = useRoom((s) => s.message);
 
   useEffect(() => {
@@ -430,6 +433,7 @@ export function CounterFoxLobby({ snapshot }: { snapshot: RoomSnapshot }) {
                   </li>
                 )}
               </ul>
+              <WhyDialog open={why} title="Por que não posso começar?" reasons={reasonsFromHint(h)} onClose={() => setWhy(false)} />
               {cardOf && (
                 <PlayerCard m={cardOf} snapshot={snapshot} me={me} relation={relationOf(cardOf, me)} fur={FUR[snapshot.members.indexOf(cardOf) % FUR.length]!} onClose={() => setCardOf(null)} />
               )}
@@ -515,7 +519,7 @@ export function CounterFoxLobby({ snapshot }: { snapshot: RoomSnapshot }) {
           )}
           <span className="cfl-spacer" />
           {leader ? (
-            <button type="button" className="cfh-btn main" disabled={!h.ok} onClick={() => sendRoom('start')} data-sfx="start" data-testid="cfl-start">
+            <button type="button" className="cfh-btn main" aria-disabled={!h.ok} onClick={() => (h.ok ? sendRoom('start') : setWhy(true))} data-sfx="start" data-testid="cfl-start">
               <span>Começar</span>
               <small>{h.ok ? 'todo mundo pronto' : h.text}</small>
             </button>

@@ -186,4 +186,10 @@ test('assistir: entra numa sala em partida sem vaga, vê o jogo, não age e vê 
   await expect(C.getByTestId('spectator-room')).toBeVisible({ timeout: 20_000 });
   await expect(C.getByTestId('sp-final')).toBeVisible();
   await C.screenshot({ path: 'test-results/spectator-final.png' });
+  // celular em pé: nada corta nem rola para o lado, e as ações ficam à vista
+  await C.setViewportSize({ width: 390, height: 844 });
+  await C.waitForTimeout(400);
+  expect(await C.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect(C.getByTestId('sp-join')).toBeInViewport();
+  await C.screenshot({ path: 'test-results/spectator-final-mobile.png' });
 });

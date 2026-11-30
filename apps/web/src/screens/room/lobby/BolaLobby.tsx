@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { BOL_TEAM_COLORS, BOL_TEAM_NAMES, bolFormatLabel, bolFormats } from '@nocap/games';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { WhyDialog } from '@/components/WhyDialog';
+import { reasonsFromHint } from '@/lib/social';
 import { closeRoom, leaveRoom, sendRoom, at, type RoomSnapshot } from '@/lib/rooms';
 import { bolaHint } from './bola-hint';
 import { InvitePanel } from './InvitePanel';
@@ -212,6 +214,7 @@ export function BolaLobby({ snapshot, me }: { snapshot: RoomSnapshot; me: string
   const isHost = snapshot.hostId === me;
   const mine = snapshot.members.find((m) => m.id === me);
   const hint = bolaHint(snapshot);
+  const [why, setWhy] = useState(false);
   const onTeam = me !== undefined && snapshot.bola?.teamOf[me] !== undefined;
   const leader = snapshot.members.find((m) => m.id === snapshot.hostId);
   return (
@@ -243,8 +246,8 @@ export function BolaLobby({ snapshot, me }: { snapshot: RoomSnapshot; me: string
               type="button"
               className="btn alt lb3-main"
               data-sfx="start"
-              disabled={!hint.ok}
-              onClick={() => sendRoom('start')}
+              aria-disabled={!hint.ok}
+              onClick={() => (hint.ok ? sendRoom('start') : setWhy(true))}
               data-testid="bola-start-room"
             >
               Começar
@@ -270,6 +273,13 @@ export function BolaLobby({ snapshot, me }: { snapshot: RoomSnapshot; me: string
                 : hint.text}
           </p>
           {isHost && (
+            <>
+            <WhyDialog
+              open={why}
+              title="Por que não posso começar?"
+              reasons={reasonsFromHint(hint)}
+              onClose={() => setWhy(false)}
+            />
             <ConfirmDialog
               open={closing}
               title="Encerrar a sala?"
@@ -282,6 +292,7 @@ export function BolaLobby({ snapshot, me }: { snapshot: RoomSnapshot; me: string
               }}
               onCancel={() => setClosing(false)}
             />
+            </>
           )}
         </>
       }

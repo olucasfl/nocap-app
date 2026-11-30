@@ -328,7 +328,7 @@ function RoomPageInner({ code, game = 'color' }: { code?: string; game?: RoomGam
     if (snapshot.game === 'golf' && (snapshot.phase === 'show' || snapshot.phase === 'play')) {
       return withDock(<GolfRoomPlay snapshot={snapshot} />, snapshot);
     }
-    return withDock(<Page rail={false}><SpectatorRoom snapshot={snapshot} /></Page>, snapshot);
+    return withDock(<SpectatorRoom snapshot={snapshot} />, snapshot);
   }
 
   // O Impostor em sala (spec 088) tem tela própria, do lobby ao ranking final.

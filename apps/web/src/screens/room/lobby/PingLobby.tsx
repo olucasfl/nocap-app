@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { WhyDialog } from '@/components/WhyDialog';
+import { reasonsFromHint } from '@/lib/social';
 import { closeRoom, leaveRoom, sendRoom, at, type RoomSnapshot } from '@/lib/rooms';
 import { InvitePanel } from './InvitePanel';
 import { LobbyShell } from './LobbyShell';
@@ -196,6 +198,7 @@ export function PingLobby({ snapshot, me }: { snapshot: RoomSnapshot; me: string
   const isHost = snapshot.hostId === me;
   const mine = snapshot.members.find((m) => m.id === me);
   const hint = pingHint(snapshot);
+  const [why, setWhy] = useState(false);
   const onSide =
     me !== undefined && (snapshot.pingpong?.lobby?.slots ?? ([] as (string | null)[])).includes(me);
   const leader = snapshot.members.find((m) => m.id === snapshot.hostId);
@@ -228,8 +231,8 @@ export function PingLobby({ snapshot, me }: { snapshot: RoomSnapshot; me: string
               type="button"
               className="btn alt lb3-main"
               data-sfx="start"
-              disabled={!hint.ok}
-              onClick={() => sendRoom('start')}
+              aria-disabled={!hint.ok}
+              onClick={() => (hint.ok ? sendRoom('start') : setWhy(true))}
               data-testid="ping-start-room"
             >
               Começar
@@ -251,6 +254,13 @@ export function PingLobby({ snapshot, me }: { snapshot: RoomSnapshot; me: string
               : hint.text}
           </p>
           {isHost && (
+            <>
+            <WhyDialog
+              open={why}
+              title="Por que não posso começar?"
+              reasons={reasonsFromHint(hint)}
+              onClose={() => setWhy(false)}
+            />
             <ConfirmDialog
               open={closing}
               title="Encerrar a sala?"
@@ -263,6 +273,7 @@ export function PingLobby({ snapshot, me }: { snapshot: RoomSnapshot; me: string
               }}
               onCancel={() => setClosing(false)}
             />
+            </>
           )}
         </>
       }

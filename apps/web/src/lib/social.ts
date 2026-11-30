@@ -61,3 +61,22 @@ export function startBlockers(snapshot: Pick<RoomSnapshot, 'game' | 'flex' | 'me
   }
   return out;
 }
+
+/**
+ * O motivo de um lobby com regras próprias (Fut Fox, Ping Fox!, Counter Fox): o texto que ele já calcula vira um aviso
+ * completo, com o que fazer. Lista vazia quando o lobby está pronto.
+ */
+export function reasonsFromHint(hint: { text: string; ok: boolean }, fix?: Reason['fix']): Reason[] {
+  if (hint.ok) return [];
+  const ready = /pronto/i.test(hint.text);
+  return [
+    {
+      code: ready ? 'NOT_READY' : 'NEED_PLAYERS',
+      title: hint.text,
+      text: ready
+        ? 'Assim que todo mundo tocar em "Estou pronto", o botão Começar libera.'
+        : 'Arrume isso (convide alguém, escolha um lado ou complete com bot) e o botão Começar libera sozinho.',
+      ...(fix ? { fix } : {}),
+    },
+  ];
+}
