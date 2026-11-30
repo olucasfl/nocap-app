@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import type { FriendRelation, FriendshipRow, UserRef } from './friends.repository';
 import { FriendsRepository } from './friends.repository';
+import { friendProfileView } from './profile';
 import { PresenceService, type Activity, type LastPlayed, type Presence } from './presence.service';
 
 /** Pedidos de amizade enviados e ainda sem resposta (anti-spam). */
@@ -90,6 +91,12 @@ export class FriendsService {
       lastSeenAt: seen.get(userId)?.lastSeenAt ?? null,
       lastPlayed: played.get(userId) ?? null,
     };
+  }
+
+  /** O perfil de um amigo como ele quer ser visto (privacidade aplicada): frase, cor, favorito, online, atividade e recordes. */
+  async friendView<S>(userId: string, stats: S) {
+    const [presence, row] = await Promise.all([this.activityOf(userId), this.repo.profileRow(userId)]);
+    return friendProfileView(stats, presence, row.profile, row.createdAt);
   }
 
   /** A conta está com o app aberto (batimento). */

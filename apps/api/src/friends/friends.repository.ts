@@ -2,7 +2,8 @@ import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common'
 import { and, eq, inArray, like, ne, or } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { DB } from '../db/db.module';
-import { authUser, friendships } from '../db/schema';
+import { authUser, friendships, userPrefs } from '../db/schema';
+import type { StoredProfile } from './profile';
 
 export interface UserRef {
   id: string;
@@ -40,6 +41,16 @@ export class FriendsRepository {
       .limit(1);
     const row = rows[0];
     return row?.username ? { id: row.id, username: row.username } : null;
+  }
+
+  /** O perfil escrito pela pessoa (chave `profile` de `user_prefs`) e quando ela entrou. */
+  async profileRow(userId: string): Promise<{ profile: StoredProfile | null; createdAt: Date | null }> {
+    const [prefs] = await this.db.select({ data: userPrefs.data }).from(userPrefs).where(eq(userPrefs.userId, userId));
+    const [user] = await this.db.select({ createdAt: authUser.createdAt }).from(authUser).where(eq(authUser.id, userId)).limit(1);
+    return {
+      profile: ((prefs?.data as { profile?: StoredProfile } | undefined)?.profile ?? null),
+      createdAt: user?.createdAt ?? null,
+    };
   }
 
   async searchUsers(prefix: string, excludeId: string, limit: number): Promise<UserRef[]> {

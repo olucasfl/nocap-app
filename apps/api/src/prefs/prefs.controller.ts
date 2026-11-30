@@ -18,6 +18,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import type { Db } from '../db/client';
 import { DB } from '../db/db.module';
 import { userPrefs } from '../db/schema';
+import { PROFILE_BIO_MAX, type StoredProfile } from '../friends/profile';
 
 export const prefsSchema = z
   .object({
@@ -205,7 +206,38 @@ export function mergeNh(old: NhSaved | undefined, next: NhSaved): NhSaved {
   return cur && cur.rev > next.rev ? cur : next;
 }
 
+/**
+ * O perfil da pessoa (spec 090): frase de até 140 caracteres, cor do avatar, jogo favorito e o que os amigos veem. Sem
+ * migration: vive em `user_prefs`, na chave `profile`.
+ */
+export const profileSchema = z
+  .object({
+    bio: z.string().trim().max(PROFILE_BIO_MAX),
+    avatarColor: z.number().int().min(0).max(11).nullable(),
+    favoriteGame: z
+      .string()
+      .regex(/^[a-z0-9-]{1,24}$/)
+      .nullable(),
+    showOnline: z.boolean(),
+    showActivity: z.boolean(),
+    showRecords: z.boolean(),
+  })
+  .partial()
+  .strict();
+export type ProfileInput = z.infer<typeof profileSchema>;
+
+/** Junta o que a pessoa mandou ao perfil que já tinha (campos ausentes ficam; `null` apaga cor e jogo favorito). */
+export function mergeProfile(old: StoredProfile | undefined, next: ProfileInput): StoredProfile {
+  const merged: StoredProfile = { ...(old ?? {}) };
+  for (const [k, v] of Object.entries(next)) {
+    if (v === null || v === '') delete (merged as Record<string, unknown>)[k];
+    else (merged as Record<string, unknown>)[k] = v;
+  }
+  return merged;
+}
+
 type StoredPrefs = PrefsInput & {
+  profile?: StoredProfile;
   blocksRun?: BlocksRun;
   gp?: GpSaved;
   golf?: GolfSaved;
@@ -226,6 +258,7 @@ export function keepBlocksRun(existing: StoredPrefs | undefined, next: PrefsInpu
   if (existing?.gp) out.gp = existing.gp;
   if (existing?.golf) out.golf = existing.golf;
   if (existing?.nh) out.nh = existing.nh;
+  if (existing?.profile) out.profile = existing.profile;
   return out;
 }
 
@@ -318,6 +351,37 @@ export class PrefsController {
       .values({ userId: req.user.id, data })
       .onConflictDoUpdate({ target: userPrefs.userId, set: { data, updatedAt: new Date() } });
     return { gp: data.gp };
+  }
+
+  /** O perfil da própria conta (frase, cor, jogo favorito e privacidade); `{}` se nunca editou. */
+  @Get('profile')
+  @RateLimit({ limit: 60, windowMs: 60_000 })
+  async loadProfile(@Req() req: AuthedRequest): Promise<{ profile: StoredProfile }> {
+    const [row] = await this.db
+      .select({ data: userPrefs.data })
+      .from(userPrefs)
+      .where(eq(userPrefs.userId, req.user.id));
+    return { profile: (row?.data as StoredPrefs | undefined)?.profile ?? {} };
+  }
+
+  @Put('profile')
+  @HttpCode(200)
+  @RateLimit({ limit: 30, windowMs: 60_000 })
+  async saveProfile(
+    @Req() req: AuthedRequest,
+    @Body(new ZodValidationPipe(profileSchema)) body: ProfileInput,
+  ) {
+    const [row] = await this.db
+      .select({ data: userPrefs.data })
+      .from(userPrefs)
+      .where(eq(userPrefs.userId, req.user.id));
+    const old = row?.data as StoredPrefs | undefined;
+    const data: StoredPrefs = { ...(old ?? {}), profile: mergeProfile(old?.profile, body) };
+    await this.db
+      .insert(userPrefs)
+      .values({ userId: req.user.id, data })
+      .onConflictDoUpdate({ target: userPrefs.userId, set: { data, updatedAt: new Date() } });
+    return { profile: data.profile };
   }
 
   @Get('golf')
