@@ -101,6 +101,8 @@ export function SpectatorRoom({ snapshot }: { snapshot: RoomSnapshot }) {
     const i = window.setInterval(() => tick((n) => n + 1), 500);
     return () => window.clearInterval(i);
   }, []);
+  // a lista de pessoas só existe na tela quando aberta (no PC já vem aberta): nada escondido fica no meio do caminho do toque
+  const [peopleOpen, setPeopleOpen] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 900px)').matches);
   const theme = themeOf(snapshot.game);
   const live = liveRows(snapshot);
   const left = snapshot.round?.endsAt ? Math.max(0, snapshot.round.endsAt - serverNow()) : null;
@@ -192,11 +194,11 @@ export function SpectatorRoom({ snapshot }: { snapshot: RoomSnapshot }) {
         </section>
       )}
 
-      <details className="sp-card sp-people" open={typeof window !== 'undefined' && window.matchMedia?.('(min-width: 900px)').matches}>
+      <details className="sp-card sp-people" open={peopleOpen} onToggle={(e) => setPeopleOpen(e.currentTarget.open)}>
         <summary>
           <h2>Quem está na sala · {snapshot.members.length}</h2>
         </summary>
-        <PeopleList snapshot={snapshot} me={me} />
+        {peopleOpen && <PeopleList snapshot={snapshot} me={me} />}
       </details>
 
       <div className="sp-actions">

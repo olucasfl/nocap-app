@@ -20,6 +20,22 @@ export const GROUPS: Record<string, [string, string, Act?][]> = {
     ['hub', '/'],
     ['hub-fox-cap', '/fox-cap?jogo=atravessa'],
   ],
+  // spec 091: amigos online clicáveis, cartão do amigo, "Chamar vários" e a folha de escolha do jogo
+  social: [
+    ['hub-friend-card', '/', async (p) => void (await p.getByTestId('hub-friend').first().click())],
+    [
+      'hub-call-sheet',
+      '/',
+      async (p) => {
+        await p.getByTestId('hub-pick').click();
+        const f = p.getByTestId('hub-friend');
+        await f.nth(0).click();
+        await f.nth(1).click();
+        await p.getByTestId('hub-call').click();
+        await p.waitForTimeout(300);
+      },
+    ],
+  ],
   ranking: [['ranking', '/ranking']],
   amigos: [
     ['amigos', '/amigos', async (p) => void (await p.getByRole('tab', { name: /^Amigos/ }).click())],

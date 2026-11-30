@@ -1468,3 +1468,20 @@
     display: none;
   }
 }
+
+/* Telas bem estreitas (iPhone SE e parecidos): o topo da partida inteira cabe sem passar da borda */
+@media (max-width: 400px) {
+  .mg-top {
+    gap: 4px;
+  }
+  .mg-hud {
+    padding: 5px 7px;
+  }
+  .mg-hud .n {
+    font-size: 22px;
+  }
+  .mg-pill {
+    padding: 0 8px;
+    font-size: 14px;
+  }
+}

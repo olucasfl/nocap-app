@@ -313,7 +313,8 @@
   .gc-panel.dock {
     left: auto;
     right: max(8px, env(safe-area-inset-right));
-    top: 8px;
+    /* abaixo da barra do topo da partida (Placar, tempo): a folha não cobre os controles do jogo */
+    top: calc(64px + env(safe-area-inset-top));
     bottom: 8px;
     height: auto;
     width: min(340px, 50%);
@@ -406,4 +407,13 @@
   padding: 0 12px 12px;
   overflow-y: auto;
   max-height: 100%;
+}
+
+/* Alvo de toque de 44 px no fechar da folha e o botão da sala some enquanto a folha está aberta (ela o cobriria) */
+.gc-x {
+  min-width: 44px;
+  min-height: 44px;
+}
+.gc.dock .gc-btn.is-open {
+  visibility: hidden;
 }
