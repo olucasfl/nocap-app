@@ -54,6 +54,7 @@ export const GROUPS: Record<string, [string, string, Act?][]> = {
   ],
   perfil: [
     ['perfil', '/perfil'],
+    ['perfil-editar', '/perfil', async (p) => void (await p.getByTestId('about-open').click())],
     ['entrar', '/entrar'],
     ['criar', '/criar-conta'],
   ],

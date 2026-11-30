@@ -1,6 +1,6 @@
 # Spec 090: Perfil e perfil de amigo (refazer o visual e completar os dados)
 
-Pedido do Lucas (18/11/2026). Status: **rascunho, aguardando as respostas da seção 8.**
+Pedido do Lucas (18/11/2026). Status: **feita (30/11/2026)**, dentro da spec 091 (item 6). Mudança em relação ao rascunho: os campos novos NÃO usam tabela nova; vivem em `user_prefs` (chave `profile`), como o Mini Golf e o Fox GP, então não há migração nem "sim" de banco a esperar.
 
 ## 1. O que está ruim hoje (imagens que o Lucas mandou)
 
@@ -49,6 +49,8 @@ De cima para baixo (celular) ou em duas colunas (PC):
 - **Word's:** fase em cada jogo (como hoje), com a capa.
 
 ## 6. Banco de dados (aditivo, nada é apagado nem alterado)
+
+> Atualização (30/11/2026): em vez da tabela `user_profile` abaixo, a implementação guarda o mesmo conteúdo em `user_prefs.data.profile` (sem migração). Endpoints: `GET/PUT /me/prefs/profile`; o perfil de amigo (`/friends/:username/profile`) devolve `profile` (frase, cor, favorito, membro desde) e aplica a privacidade (`friendProfileView`, testado). Telas: `components/profile/*`, `FriendProfile.tsx`, `Profile.tsx`; testes `e2e/perfil.spec.ts` e a varredura de celular (`perfil`, `perfil-editar`, `amigo-perfil`).
 
 Uma tabela nova, sem tocar nas tabelas do Better Auth:
 

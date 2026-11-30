@@ -8,9 +8,12 @@ import { HubTabs } from '@/components/GameHub';
 import { Records } from '@/components/Records';
 import { useMyWordsSummary } from '@/components/WordsProgress';
 import { ProfileEdit, type EditStep } from '@/components/ProfileEdit';
+import { AboutEditor } from '@/components/profile/AboutEditor';
+import { FavoriteCard, Highlights, ProfileHero } from '@/components/profile/ProfileParts';
+import { fetchMyProfile } from '@/lib/profile';
 import { logout, useAuth } from '@/lib/auth';
 import { leaveRoom } from '@/lib/rooms';
-import { fetchStats, streakLabel, type Stats } from '@/lib/stats';
+import { fetchStats } from '@/lib/stats';
 import './profile.css';
 
 type Tab = 'profile' | 'records';
@@ -18,9 +21,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'profile', label: 'Perfil' },
   { id: 'records', label: 'Recordes' },
 ];
-
-const totalMatches = (stats: Stats | undefined): number | null =>
-  stats ? stats.modes.reduce((n, m) => n + m.matches, 0) : null;
 
 function Icon({ d }: { d: string }) {
   return (
@@ -81,6 +81,9 @@ export function Profile() {
   const [tab, setTab] = useState<Tab>('profile');
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState<EditStep>(null);
+  const [about, setAbout] = useState(false);
+  const profileQuery = useQuery({ queryKey: ['my-profile'], queryFn: fetchMyProfile, enabled: !!user, retry: false });
+  const mine = profileQuery.data?.profile ?? {};
   const statsQuery = useQuery({ queryKey: ['stats'], queryFn: fetchStats, enabled: !!user });
   const stats = statsQuery.data;
   const wordsSummary = useMyWordsSummary();
@@ -125,36 +128,27 @@ export function Profile() {
     );
   }
 
-  const matches = totalMatches(stats);
   return (
-    <main className="pf pf2">
-      <section className="pf2-hero" data-testid="profile-hero">
-        <div className="pf2-id">
-          <div className="pf2-avatar" aria-hidden="true">
-            {user.name.trim().charAt(0).toUpperCase() || '?'}
+    <main className="pf pf2 pfv-page">
+      <div className="pfv-top">
+          <ProfileHero
+            username={user.username ?? user.name}
+            title={user.name}
+            bio={mine.bio}
+            avatarColor={mine.avatarColor}
+            status={user.username ? `@${user.username}` : undefined}
+            actions={
+              <button type="button" className="btn alt pfv-btn" data-testid="about-open" data-sfx="select" onClick={() => setAbout(true)}>
+                Editar sobre mim
+              </button>
+            }
+          />
+          <div className="pfv-side">
+            <FavoriteCard game={mine.favoriteGame} />
           </div>
-          <div className="pf2-who">
-            <h1>{user.name}</h1>
-            {user.username && <span className="pf2-user">@{user.username}</span>}
-            <span className="mono pf2-email">{user.email}</span>
-          </div>
-        </div>
-        <dl className="pf2-stats">
-          <div>
-            <dt className="mono">Dias seguidos</dt>
-            <dd>{stats ? streakLabel(stats.visit.current) : '...'}</dd>
-          </div>
-          <div>
-            <dt className="mono">Melhor sequência</dt>
-            <dd>{stats ? streakLabel(stats.visit.best) : '...'}</dd>
-          </div>
-          <div>
-            <dt className="mono">Partidas</dt>
-            <dd>{matches === null ? '...' : matches.toLocaleString('pt-BR')}</dd>
-          </div>
-        </dl>
-      </section>
-
+      </div>
+      <Highlights stats={stats} />
+        <div className="pfv-section">
       <HubTabs value={tab} onChange={setTab} tabs={TABS} />
 
       {tab === 'profile' ? (
@@ -192,6 +186,8 @@ export function Profile() {
           <Records stats={stats} words={wordsSummary} />
         </>
       )}
+        </div>
+      {about && <AboutEditor initial={mine} onClose={() => setAbout(false)} />}
       <ConfirmDialog
         open={confirming}
         title="Sair da conta?"

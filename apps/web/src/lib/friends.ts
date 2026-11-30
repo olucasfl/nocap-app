@@ -40,7 +40,11 @@ export const MIN_SEARCH = 2;
 
 export interface FriendProfile {
   username: string;
-  stats: Stats;
+  /** `null` quando a pessoa escondeu os recordes (`recordsHidden`). */
+  stats: Stats | null;
+  recordsHidden?: boolean;
+  /** O que a pessoa escreveu: frase, cor do avatar, jogo favorito e desde quando está no app. */
+  profile?: { bio: string; avatarColor: number | null; favoriteGame: string | null; memberSince: string | null };
   online: boolean;
   activity?: Activity | null;
   lastSeenAt: string | null;

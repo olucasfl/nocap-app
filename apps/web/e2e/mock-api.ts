@@ -109,6 +109,7 @@ export interface MockOptions {
 
 export async function installApi(page: Page, opts: MockOptions = {}) {
   let remoteRun: unknown = opts.remoteBlocksRun ?? null;
+  const myProfile: Record<string, unknown> = {};
   await page.addInitScript((user) => {
     localStorage.setItem('nocap-token', 'tok');
     localStorage.setItem('nocap-user', JSON.stringify(user));
@@ -177,6 +178,16 @@ export async function installApi(page: Page, opts: MockOptions = {}) {
         visit: { current: 1, best: 1, visitedToday: true },
       });
     }
+    // o perfil que a pessoa escreve (spec 090)
+    if (path === '/me/prefs/profile') {
+      if (method === 'PUT') {
+        for (const [k, v] of Object.entries(body)) {
+          if (v === null || v === '') delete myProfile[k];
+          else myProfile[k] = v;
+        }
+      }
+      return json(route, { profile: myProfile });
+    }
     // a partida do Block Classic guardada na conta (spec 073)
     if (path === '/me/prefs/blocks-run') {
       if (method === 'PUT') remoteRun = body;
@@ -225,6 +236,8 @@ export async function installApi(page: Page, opts: MockOptions = {}) {
       return json(route, {
         username: decodeURIComponent(path.split('/')[2]!),
         online: true,
+        activity: { state: 'game', game: 'minigolf' },
+        profile: { bio: 'Rei do minigolf. Bora jogar quando quiser!', avatarColor: 3, favoriteGame: 'minigolf', memberSince: '2026-03-10T00:00:00Z' },
         lastSeenAt: null,
         lastPlayed: { game: 'wclassic', mode: 'classic', kind: 'daily', playedAt: '2026-11-15T10:00:00Z' },
         stats: {

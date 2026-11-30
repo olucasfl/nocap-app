@@ -15,20 +15,10 @@ import {
   type FriendProfile as FriendProfileData,
 } from '@/lib/friends';
 import { gameLabel, modeLabel } from '@/lib/labels';
-import { activityText } from '@/lib/activity';
-import { streakLabel, type Stats } from '@/lib/stats';
+import { FavoriteCard, Highlights, NowCard, ProfileHero } from '@/components/profile/ProfileParts';
 import './profile.css';
 
 const route = getRouteApi('/tabs/amigos/$username');
-
-/** Total de partidas e o jogo que mais aparece, a partir dos recordes por modo. */
-function playSummary(stats: Stats) {
-  const byGame = new Map<string, number>();
-  for (const m of stats.modes) byGame.set(m.game, (byGame.get(m.game) ?? 0) + m.matches);
-  const total = [...byGame.values()].reduce((a, b) => a + b, 0);
-  const favorite = [...byGame.entries()].sort((a, b) => b[1] - a[1])[0];
-  return { total, favorite: favorite && favorite[1] > 0 ? favorite[0] : null };
-}
 
 function Details({ data: raw }: { data: FriendProfileData }) {
   // Campos novos podem faltar (resposta de uma API ainda não atualizada): a tela não quebra.
@@ -37,66 +27,51 @@ function Details({ data: raw }: { data: FriendProfileData }) {
     online: raw.online ?? false,
     lastSeenAt: raw.lastSeenAt ?? null,
     lastPlayed: raw.lastPlayed ?? null,
+    stats: raw.stats ?? null,
   };
-  const { total, favorite } = playSummary(data.stats);
   const words = useQuery({
     queryKey: ['friend-words', data.username],
     queryFn: () => fetchFriendWords(data.username),
     retry: false,
+    enabled: !data.recordsHidden,
   });
+  const info = data.profile;
   return (
-    <>
-      <section className={`pfx-hero${data.online ? ' on' : ''}`}>
-        <div className="pfx-avatar" aria-hidden="true">
-          {data.username.charAt(0).toUpperCase()}
-          <i className={`pf-dot${data.online ? ' on' : ''}`} />
+    <div className="pfv-page">
+      <div className="pfv-top">
+        <ProfileHero
+          username={data.username}
+          title={`@${data.username}`}
+          bio={info?.bio}
+          avatarColor={info?.avatarColor}
+          status={data.online || data.lastSeenAt ? presenceText(data) : undefined}
+          online={data.online}
+          since={info?.memberSince}
+          actions={
+            <Link to="/ranking" search={{ quem: 'friends' }} className="btn ghost pfv-btn" data-sfx="select">
+              Ranking entre amigos
+            </Link>
+          }
+        />
+        <div className="pfv-side">
+          {data.online && <NowCard activity={data.activity} />}
+          <FavoriteCard game={info?.favoriteGame} />
         </div>
-        <div className="pfx-id">
-          <h1 className="pfx-name">@{data.username}</h1>
-          <span className={`pfx-pill mono${data.online ? ' on' : ''}`}>
-            {presenceText(data).toUpperCase()}
-          </span>
-        </div>
-        <Link to="/ranking" search={{ quem: 'friends' }} className="pfx-rank" data-sfx="select">
-          Ver ranking entre amigos
-        </Link>
-      </section>
-
-      <section className="pf-facts" aria-label="Atividade">
-        <div className="pf-fact">
-          <span className="mono pf-fact-label">ÚLTIMA VEZ NO APP</span>
-          <b>{data.online ? 'Agora' : data.lastSeenAt ? ago(data.lastSeenAt) : 'Nunca entrou'}</b>
-          {data.online && activityText(data.activity) && (
-            <small className="mono">{activityText(data.activity)}</small>
-          )}
-        </div>
-        <div className="pf-fact">
-          <span className="mono pf-fact-label">ÚLTIMO JOGO</span>
-          <b>{data.lastPlayed ? gameLabel(data.lastPlayed.game) : 'Nada ainda'}</b>
-          {data.lastPlayed && (
-            <small className="mono">
-              {modeLabel(data.lastPlayed.mode)} · {ago(data.lastPlayed.playedAt)}
-            </small>
-          )}
-        </div>
-        <div className="pf-fact">
-          <span className="mono pf-fact-label">PARTIDAS</span>
-          <b>{total}</b>
-          {favorite && (
-            <small className="mono">MAIS JOGA {gameLabel(favorite).toUpperCase()}</small>
-          )}
-        </div>
-        <div className="pf-fact">
-          <span className="mono pf-fact-label">DIAS SEGUIDOS</span>
-          <b>{streakLabel(data.stats.visit.current)}</b>
-          <small className="mono">MELHOR {streakLabel(data.stats.visit.best).toUpperCase()}</small>
-        </div>
-      </section>
-
-      <h2 className="pfx-h">Recordes</h2>
-      <Records stats={data.stats} words={words.data ?? (words.isError ? null : undefined)} />
+      </div>
+      <Highlights stats={data.stats} hidden={data.recordsHidden} />
+      {!data.online && data.lastPlayed && !data.recordsHidden && (
+        <p className="mono pfv-since">
+          Último jogo: {gameLabel(data.lastPlayed.game)} · {modeLabel(data.lastPlayed.mode)} · {ago(data.lastPlayed.playedAt)}
+        </p>
+      )}
+      {data.stats ? (
+        <>
+          <h2 className="pfv-h">Recordes</h2>
+          <Records stats={data.stats} words={words.data ?? (words.isError ? null : undefined)} />
+        </>
+      ) : null}
       <RemoveFriend username={data.username} />
-    </>
+    </div>
   );
 }
 
