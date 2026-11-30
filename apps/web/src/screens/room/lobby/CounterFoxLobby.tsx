@@ -6,9 +6,11 @@ import { chatColor } from '@/components/GameChat';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { MIN_SEARCH, fetchFriends, searchUsers } from '@/lib/friends';
 import { useAuth } from '@/lib/auth';
+import { PlayerCard, relationBadge } from '@/components/PlayerCard';
+import { useRelations } from '@/components/PeopleList';
 import { GamePicker } from './GamePicker';
 import { CF_TO_SHELL, SHELL_TO_CF, tabMemo, type LobbyTab } from './LobbyShell';
-import { closeRoom, inviteFriend, leaveRoom, sendRoom, useMeId, useRoom, type RoomSnapshot } from '@/lib/rooms';
+import { closeRoom, inviteFriend, leaveRoom, sendRoom, useMeId, useRoom, type RoomMember, type RoomSnapshot } from '@/lib/rooms';
 import { CounterFoxLogo } from '@/games/foxshot/CounterFoxLogo';
 import { CounterFoxBackdrop } from '@/games/foxshot/CounterFoxBackdrop';
 import '@/games/foxshot/counterfox-hub.css';
@@ -161,6 +163,9 @@ export function CounterFoxLobby({ snapshot }: { snapshot: RoomSnapshot }) {
     setTabState(t);
   };
   const [closing, setClosing] = useState(false);
+  // cartão da pessoa e selo de amizade (spec 091): o mesmo de todas as salas
+  const relationOf = useRelations();
+  const [cardOf, setCardOf] = useState<RoomMember | null>(null);
   const leader = snapshot.hostId === me;
   const mine = snapshot.members.find((m) => m.id === me);
   const minutes = snapshot.foxshot?.minutes ?? 5;
@@ -401,10 +406,11 @@ export function CounterFoxLobby({ snapshot }: { snapshot: RoomSnapshot }) {
                         {teams[m.id] === 2 ? 'Espectando' : teamOfMember(m.id, i) === 1 ? 'TR' : 'CT'}
                       </span>
                     )}
-                    {leader && m.id !== me && (
-                      <button type="button" className="cfl-x" onClick={() => sendRoom('kick', { id: m.id })} data-sfx="remove" aria-label={`Remover ${m.username}`}>
-                        Remover
-                      </button>
+                    {m.id !== me && relationBadge(relationOf(m, me)) && (
+                      <span className={`lb3-rel ${relationBadge(relationOf(m, me))!.tone}`} data-testid="cfl-rel">{relationBadge(relationOf(m, me))!.text}</span>
+                    )}
+                    {m.id !== me && (
+                      <button type="button" className="cfl-hit" onClick={() => setCardOf(m)} data-sfx="tab" aria-label={`Abrir o cartão de ${m.username}`} data-testid="cfl-open" />
                     )}
                   </li>
                 ))}
@@ -424,6 +430,9 @@ export function CounterFoxLobby({ snapshot }: { snapshot: RoomSnapshot }) {
                   </li>
                 )}
               </ul>
+              {cardOf && (
+                <PlayerCard m={cardOf} snapshot={snapshot} me={me} relation={relationOf(cardOf, me)} fur={FUR[snapshot.members.indexOf(cardOf) % FUR.length]!} onClose={() => setCardOf(null)} />
+              )}
             </div>
           )}
 

@@ -974,3 +974,9 @@
   .im-t2.wide { padding-block: 2px; }
 }
 @media (max-height: 560px) and (orientation: landscape) { .im-themestrip > b, .im-themestrip .im-long { display: none; } }
+
+/* A pessoa inteira abre o cartão (spec 091); o selo de amizade usa o mesmo estilo das outras salas */
+.im-prow { position: relative; }
+.im-hit { position: absolute; inset: 0; border: 0; border-radius: 999px; background: transparent; cursor: pointer; }
+.im-hit:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+.im-rel { flex: none; color: inherit; }

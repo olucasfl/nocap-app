@@ -1805,3 +1805,20 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+
+/* A pessoa inteira abre o cartão (spec 091); o selo de amizade fica sob o estado */
+.cfl-card {
+  position: relative;
+}
+.cfl-hit {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.cfl-hit:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

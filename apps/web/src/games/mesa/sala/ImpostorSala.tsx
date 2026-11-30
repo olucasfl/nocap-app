@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { IM_CATEGORIES, IM_ELIM_MAX_ROUNDS, IM_MAX_ROUNDS, IM_MIN_PLAYERS, imImpostorLimit, type ImMode } from '@nocap/games';
 import { InvitePanel } from '@/screens/room/lobby/InvitePanel';
-import { leaveRoom, sendRoom } from '@/lib/rooms';
+import { PlayerCard, relationBadge } from '@/components/PlayerCard';
+import { useRelations } from '@/components/PeopleList';
+import { leaveRoom, sendRoom, type RoomMember } from '@/lib/rooms';
 import { RankSlot } from '../impostor/ui';
 import { CATEGORY_ICONS, preloadImages } from '../impostor/assets';
 import { SalaChatButton } from './SalaChat';
@@ -96,7 +98,9 @@ function Lobby({ snap }: { snap: Snap }) {
   const mine = snap.members.find((m) => m.id === me);
   const looks = useLooks(snap);
   const leave = useLeaveRoom();
-  const ask = useAsk();
+  // cartão da pessoa e selo de amizade (spec 091): o mesmo de todas as salas
+  const relationOf = useRelations();
+  const [cardOf, setCardOf] = useState<RoomMember | null>(null);
   const [tab, setTab] = useState<'mesa' | 'regras' | 'convidar'>('mesa');
     const [sheet, setSheet] = useState<string | null>(null);
   const [flash, show, clear] = useFlash();
@@ -173,14 +177,18 @@ function Lobby({ snap }: { snap: Snap }) {
                   <Coin avatar={lk.avatar} color={lk.color} size="sm" />
                   <b>{m.id === me ? `${m.username} (você)` : m.username}{m.isHost && <span className="im-tag">líder</span>}</b>
                   <span className={`im-state${m.isHost || m.ready || m.committed ? ' ok' : ''}`}>{!m.connected ? 'saiu' : m.isHost ? '' : m.ready || m.committed ? 'pronto' : 'esperando'}</span>
-                  {isHost && !m.isHost && (
-                    <button type="button" className="im-x" aria-label={`Tirar ${m.username}`} onClick={() => ask({ title: `Tirar ${m.username} da sala?`, text: 'A pessoa sai da sala e precisa do código para voltar.', confirm: 'Tirar da sala', danger: true, onConfirm: () => sendRoom('kick', { id: m.id }) })}>×</button>
+                  {m.id !== me && relationBadge(relationOf(m, me)) && (
+                    <span className={`lb3-rel ${relationBadge(relationOf(m, me))!.tone} im-rel`} data-testid="sala-rel">{relationBadge(relationOf(m, me))!.text}</span>
+                  )}
+                  {m.id !== me && (
+                    <button type="button" className="im-hit" aria-label={`Abrir o cartão de ${m.username}`} onClick={() => setCardOf(m)} data-testid="sala-open" />
                   )}
                 </li>
               );
             })}
           </ul>
         )}
+        {cardOf && <PlayerCard m={cardOf} snapshot={snap} me={me} relation={relationOf(cardOf, me)} fur="#ff7d26" onClose={() => setCardOf(null)} />}
 
         {tab === 'regras' && (
           <>
