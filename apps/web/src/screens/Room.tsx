@@ -6,6 +6,7 @@ import { Field } from '@/components/Field';
 import { MuteButton } from '@/components/MuteButton';
 import { LoadFailed } from '@/components/LoadFailed';
 import { RoomBanner } from '@/components/RoomBanner';
+import { rememberPlayers } from '@/lib/recent-players';
 import { WatchOffer } from '@/components/WatchOffer';
 import { RoomConflictDialog } from '@/components/RoomConflictDialog';
 import { NicknameDialog } from '@/components/NicknameDialog';
@@ -212,6 +213,12 @@ function RoomPageInner({ code, game = 'color' }: { code?: string; game?: RoomGam
   const online = useOnline();
   const { status: authStatus } = useAuth();
   const { status, snapshot, lastGame, message } = useRoom();
+  // no fim da partida, quem jogou comigo vai para "Jogaram com você" (só neste aparelho)
+  const finalCode = snapshot?.phase === 'final' ? snapshot.code : null;
+  useEffect(() => {
+    if (finalCode && snapshot) rememberPlayers(snapshot);
+    // uma vez por sala que chegou ao fim
+  }, [finalCode]);
   const meId = useMeId();
   const navigate = useNavigate();
   // com código no endereço a entrada automática já continua depois de atualizar; sem código, retoma o que a pessoa pediu

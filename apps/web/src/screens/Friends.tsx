@@ -8,6 +8,7 @@ import { ApiError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { gameLabel } from '@/lib/labels';
 import { activityText } from '@/lib/activity';
+import { readRecent } from '@/lib/recent-players';
 import {
   MIN_SEARCH,
   ago,
@@ -225,6 +226,9 @@ export function Friends() {
         ? 'add'
         : 'friends';
   const current = tab ?? firstTab;
+  // quem jogou comigo e ainda não é amigo (nem tem pedido): atalho para pedir amizade
+  const known = new Set([...(data?.friends ?? []), ...(data?.incoming ?? []), ...(data?.outgoing ?? [])].map((p) => p.username));
+  const recent = readRecent().filter((p) => !known.has(p.username));
   const term = filter.trim().toLowerCase().replace(/^@/, '');
   const shown = (data?.friends ?? []).filter((f) => f.username.includes(term));
   const tabs: [Tab, string, number][] = [
@@ -277,7 +281,35 @@ export function Friends() {
         />
       )}
 
-      {current === 'add' && <Search onChanged={refresh} />}
+      {current === 'add' && (
+        <>
+          {recent.length > 0 && (
+            <section className="fr-section" aria-label="Jogaram com você" data-testid="fr-recent">
+              <h2 className="mono fr-title">JOGARAM COM VOCÊ</h2>
+              <ul className="fr-list">
+                {recent.map((p) => (
+                  <Person key={p.username} username={p.username}>
+                    <span className="mono fr-see" aria-hidden="true">
+                      {gameLabel(p.game)} · {ago(new Date(p.at).toISOString())}
+                    </span>
+                    <button
+                      type="button"
+                      className="fr-btn"
+                      data-sfx="success"
+                      disabled={lock}
+                      aria-busy={busyId === `add:${p.username}`}
+                      onClick={() => mutate.mutate({ id: `add:${p.username}`, run: () => sendRequest(p.username) })}
+                    >
+                      {busyId === `add:${p.username}` ? 'Enviando...' : 'Pedir amizade'}
+                    </button>
+                  </Person>
+                ))}
+              </ul>
+            </section>
+          )}
+          <Search onChanged={refresh} />
+        </>
+      )}
 
       {current === 'requests' && data && (
         <>
