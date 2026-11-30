@@ -19,10 +19,13 @@ export const GOLF_PREDICT = {
   HIT_HOLD: 0.4,
   /** Depois da minha tacada, o servidor só vale como "parada" depois deste tempo (s): antes o quadro pode ser de antes dela. */
   TRUST: 1.2,
-  /** Quanto o quadro do servidor já está velho ao chegar (s), além do jitter medido: a ida pela rede. */
-  LATENCY: 0.04,
+  /** Erro a mais (m) aceito por m/s de velocidade antes de saltar: uma bola rápida erra mais com um pouco de atraso. */
+  SNAP_PER_SPEED: 0.2,
   /** Teto da extrapolação de um quadro velho (s). */
   MAX_AGE: 0.25,
+  /** A correção de posição escorrega em vez de pular: constante de tempo (s) e velocidade máxima (m/s). */
+  GLIDE_TAU: 0.07,
+  GLIDE_MAX: 5,
 } as const;
 
 /** Estado enviado pelo servidor: 0 pronta, 1 rolando, 2 no buraco, 3 sem tacadas. */
@@ -44,6 +47,8 @@ interface Entry {
   pred: { start: number; hist: { at: number; x: number; z: number }[]; seen: boolean } | null;
   /** Até quando (tempo local) a bola está poupada da correção por causa de uma batida local. */
   hold: number;
+  /** Correção de posição ainda por aplicar (m, x e z): escorrega aos poucos nos próximos passos. */
+  fix: [number, number];
 }
 
 const speedXZ = (v: V3) => Math.hypot(v[0], v[2]);
@@ -86,7 +91,7 @@ export class GolfPredictWorld {
 
   private fresh(b: GolfNetBall): Entry {
     const ball = golfNewBall(this.level.data);
-    const e: Entry = { ball, st: b.st, held: b.st >= 2, pred: null, hold: 0 };
+    const e: Entry = { ball, st: b.st, held: b.st >= 2, pred: null, hold: 0, fix: [0, 0] };
     this.snap(e, b);
     return e;
   }
@@ -99,6 +104,7 @@ export class GolfPredictWorld {
     e.ball.slowTime = 0;
     e.ball.outOfBounds = false;
     e.ball.inWater = false;
+    e.fix = [0, 0];
   }
 
   /** Um quadro do servidor para a bola `slot`. */
@@ -145,12 +151,12 @@ export class GolfPredictWorld {
         }
       }
       if (this.lt < e.hold) return;
-      if (bd > GOLF_PREDICT.SNAP) {
+      if (bd > GOLF_PREDICT.SNAP + speedXZ(b.vel) * GOLF_PREDICT.SNAP_PER_SPEED) {
         e.pred = null;
         this.snap(e, b);
       } else if (bd > GOLF_PREDICT.DEAD) {
         const h = e.pred.hist[bi]!;
-        e.ball.pos = [e.ball.pos[0] + (ex - h.x) * GOLF_PREDICT.PULL, e.ball.pos[1], e.ball.pos[2] + (ez - h.z) * GOLF_PREDICT.PULL];
+        e.fix = [(ex - h.x) * GOLF_PREDICT.PULL * 2, (ez - h.z) * GOLF_PREDICT.PULL * 2];
       }
       return;
     }
@@ -168,13 +174,14 @@ export class GolfPredictWorld {
     const dy = b.pos[1] - ball.pos[1];
     const dz = ez - ball.pos[2];
     const d = Math.hypot(dx, dz);
-    if (d > GOLF_PREDICT.SNAP || Math.abs(dy) > 1.2) {
+    if (d > GOLF_PREDICT.SNAP + speedXZ(b.vel) * GOLF_PREDICT.SNAP_PER_SPEED || Math.abs(dy) > 1.2) {
       this.snap(e, b);
       return;
     }
     if (d > GOLF_PREDICT.DEAD) {
-      const k = GOLF_PREDICT.PULL;
-      ball.pos = [ball.pos[0] + dx * k, ball.pos[1] + dy * k, ball.pos[2] + dz * k];
+      const k = GOLF_PREDICT.PULL * 2;
+      e.fix = [dx * k, dz * k];
+      ball.pos = [ball.pos[0], ball.pos[1] + dy * GOLF_PREDICT.PULL, ball.pos[2]];
     }
     // a velocidade acompanha o servidor (a direção de uma batida de outra bola vem daqui)
     const k = GOLF_PREDICT.PULL;
@@ -212,6 +219,7 @@ export class GolfPredictWorld {
     for (const e of this.balls.values()) {
       if (e.held) continue;
       golfStep(this.level, e.ball, this.clock);
+      this.glide(e);
       if (e.ball.holed || e.ball.inHole) continue;
       live.push(e);
       if (e.pred) {
@@ -220,7 +228,7 @@ export class GolfPredictWorld {
           while (e.pred.hist.length > 0 && this.lt - e.pred.hist[0]!.at > 2.5) e.pred.hist.shift();
         }
         // parou aqui: a previsão acabou, o servidor assume (já deve estar perto)
-        if (!e.ball.moving && this.lt - e.pred.start > 0.2) e.pred = null;
+        if (speedXZ(e.ball.vel) < 0.05 && this.lt - e.pred.start > 0.3) e.pred = null;
       }
     }
     if (this.collide && live.length > 1) {
@@ -234,6 +242,17 @@ export class GolfPredictWorld {
           }
         }
     }
+  }
+
+  /** Aplica um pedaço da correção pendente: rápido no começo, com teto de velocidade, sem pular. */
+  private glide(e: Entry) {
+    const [fx, fz] = e.fix;
+    const d = Math.hypot(fx, fz);
+    if (d < 1e-5) return;
+    const step = Math.min(d, Math.max(d * (GOLF_DT / GOLF_PREDICT.GLIDE_TAU), 0.0005), GOLF_PREDICT.GLIDE_MAX * GOLF_DT);
+    const k = step / d;
+    e.ball.pos = [e.ball.pos[0] + fx * k, e.ball.pos[1], e.ball.pos[2] + fz * k];
+    e.fix = [fx - fx * k, fz - fz * k];
   }
 
   /** Há algo desenhado em cima de outra bola? (diagnóstico e testes) */

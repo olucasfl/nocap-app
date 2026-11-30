@@ -108,6 +108,58 @@ describe('sala do Mini Golf', () => {
     expect(snap().golf.strokes.ana).toBe(2);
   });
 
+  it('fluxo completo com três jogadores: cada mudança de estado é publicada, o buraco fecha quando todos terminam e o último vai ao ranking', () => {
+    let t = 1_000_000;
+    const room = new GolfRoomEngine({ code: 'FLOW', now: () => t, newSeed: () => 'seed-flow' });
+    for (const id of ['ana', 'bia', 'caio']) room.join(id, id);
+    room.configure('ana', { holes: 3, seconds: 60 } as never);
+    room.setReady('bia', true);
+    room.setReady('caio', true);
+    room.start('ana');
+    const snap = () => room.snapshot('ana') as unknown as Snap & { golf: { status: Record<string, number>; level: number; par: number } };
+    const ids = ['ana', 'bia', 'caio'];
+    const stages: string[] = [];
+    let shots = 0;
+    let publishedAfterStop = 0;
+    let seenStatus = '';
+    let guard = 0;
+    while (snap().phase === 'play' && guard++ < 120 * 60 * 4) {
+      t += 16;
+      const changed = room.tick();
+      const g = snap().golf;
+      if (snap().phase === 'play' && stages[stages.length - 1] !== `${g.hole}:${g.stage}`) stages.push(`${g.hole}:${g.stage}`);
+      const sig = ids.map((i) => g.status[i] ?? '-').join('');
+      // toda mudança no estado das bolas tem de sair num tick que publica
+      if (g.stage === 'play' && sig !== seenStatus && seenStatus !== '') {
+        expect(changed, `status ${seenStatus} -> ${sig}`).toBe(true);
+        publishedAfterStop++;
+      }
+      seenStatus = g.stage === 'play' ? sig : '';
+      if (g.stage === 'play') {
+        // quem está pronto (status 0) dá uma tacada em direção ao copo, com um pouco de erro
+        const lv = golfServerLevel(g.level);
+        for (const id of ids) {
+          if (g.status[id] !== 0) continue;
+          const ball = (room as unknown as { sim: { players: Map<string, { ball: { pos: number[] } }> } }).sim.players.get(id)!.ball.pos;
+          const h = lv.holes[0]!.p;
+          const dx = h[0] - ball[0]!, dz = h[2] - ball[2]!;
+          const l = Math.hypot(dx, dz) || 1;
+          room.shoot(id, { x: dx / l + (shots % 5) * 0.03, z: dz / l - (shots % 3) * 0.03, p: Math.min(0.9, 0.25 + l / 40) });
+          shots++;
+        }
+      }
+    }
+    expect(snap().phase).toBe('final');
+    expect(shots).toBeGreaterThan(3);
+    expect(publishedAfterStop).toBeGreaterThan(3);
+    // intro, jogo e pausa em cada um dos três buracos, em ordem, e o ranking só depois do último
+    expect(stages).toEqual(['0:intro', '0:play', '0:cleared', '1:intro', '1:play', '1:cleared', '2:intro', '2:play', '2:cleared']);
+    const final = snap().final!;
+    expect(final).toHaveLength(3);
+    expect(final[0]!.placement).toBe(1);
+    expect(final.map((r) => r.totalTenths)).toEqual([...final.map((r) => r.totalTenths)].sort((a, b) => a - b));
+  });
+
   it('o resultado final soma os buracos e ordena (menos tacadas ganha)', () => {
     const ctx = make();
     const { room, snap } = ctx;

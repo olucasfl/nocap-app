@@ -60,7 +60,8 @@ test('duas janelas: sala, tacada replicada, placar e pódio', async ({ browser }
   // a Ana taca (arrastando para trás): as tacadas dela sobem no placar e a Bia vê
   const cv = A.locator('canvas').first();
   const box = (await cv.boundingBox())!;
-  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  // a câmera enquadra a bola um pouco abaixo do meio da tela (63% da altura)
+  const x = box.x + box.width / 2, y = box.y + box.height * 0.63;
   await A.mouse.move(x, y);
   await A.mouse.down();
   await A.mouse.move(x, y + 90, { steps: 6 });

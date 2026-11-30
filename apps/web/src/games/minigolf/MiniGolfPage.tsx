@@ -4,7 +4,6 @@ import {
   GOLF_DT,
   GOLF_LEVELS,
   GOLF_SCORE_LABEL,
-  GOLF_TIERS,
   GOLF_TIER_LABEL,
   GOLF_STROKE_LIMIT,
   golfCountedStrokes,
@@ -17,7 +16,6 @@ import {
   golfStep,
   type GolfBall,
   type GolfScoreName,
-  type GolfTier,
 } from '@nocap/games';
 import { golfSfx } from '@/lib/minigolf-audio';
 import { useTouchGuard } from '../foxgp/touch-guard';
@@ -68,7 +66,7 @@ export function MiniGolfPage() {
   const [phase, setPhase] = useState<Phase>('aim');
   const [power, setPower] = useState<number | null>(null);
   const [result, setResult] = useState<Result | null>(null);
-  const [bests, setBests] = useState(loadBest());
+  const [, setBests] = useState(loadBest());
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const keys = useRef({ l: false, r: false });

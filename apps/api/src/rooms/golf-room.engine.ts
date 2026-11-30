@@ -35,6 +35,8 @@ interface HoleRow {
 /** Quadro de posições a enviar (`gb`): `[vaga, x, y, z, vx, vy, vz, estado]` por bola, mais o relógio do buraco. */
 export interface GolfFrame {
   t: number;
+  /** Hora do servidor (ms) em que o quadro foi montado: o aparelho tira daí a idade dele pelo relógio sincronizado. */
+  w: number;
   balls: number[][];
 }
 /** Evento com a vaga no lugar do id (cabe numa mensagem curta). */
@@ -281,7 +283,7 @@ export class GolfRoomEngine extends ColorRoomEngine {
       const b = p.ball;
       balls.push([slot, r3(b.pos[0]), r3(b.pos[1]), r3(b.pos[2]), r3(b.vel[0]), r3(b.vel[1]), r3(b.vel[2]), STATUS[p.status]]);
     }
-    return { t: r3(this.sim.t), balls };
+    return { t: r3(this.sim.t), w: this.now(), balls };
   }
 
   private frameTurn = 0;

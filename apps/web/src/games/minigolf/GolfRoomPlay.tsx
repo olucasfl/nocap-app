@@ -4,9 +4,11 @@ import {
   GOLF_BALL_DEFAULT,
   GOLF_SCORE_LABEL,
   GOLF_STROKE_LIMIT,
-  GOLF_PREDICT,
   GOLF_ROOM_DEFAULTS,
   GolfPredictWorld,
+  golfCycleWatch,
+  golfPickWatch,
+  golfWatchList,
   GOLF_TIER_LABEL,
   golfScoreName,
   golfTierOf,
@@ -163,9 +165,9 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
 
       // o mundo do buraco aqui: a mesma física do servidor para todas as bolas, corrigida pelos quadros dele
       const world = new GolfPredictWorld(lv, (snapRef.current.settings as { collide?: boolean } | undefined)?.collide ?? GOLF_ROOM_DEFAULTS.collide);
-      // relógio do servidor no aparelho: o menor atraso visto (chegada − hora do quadro); sobe devagar para acompanhar a deriva
-      let off = Number.NaN;
-      const serverMs = (now: number) => (Number.isNaN(off) ? 0 : now - off);
+      // relógio da fase: hora do quadro mais a idade dele (pelo relógio sincronizado com o servidor), andando em tempo real
+      let hc: { t: number; at: number } | null = null;
+      const holeNow = (now: number) => (hc ? hc.t + (now - hc.at) / 1000 : 0);
       let lastShot = 0;
       let lastTs = -1;
       const start = lv.data.ballStart;
@@ -173,14 +175,14 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
 
       offs.push(
         subscribeRoom('gb', (m) => {
-          const f = m as { t: number; balls: number[][] };
+          const f = m as { t: number; w?: number; balls: number[][] };
           const now = performance.now();
           const ts = f.t * 1000;
           if (ts <= lastTs) return;
           lastTs = ts;
-          off = Number.isNaN(off) ? now - ts : Math.min(off + 0.5, now - ts);
-          // a idade do quadro: o jitter acima do melhor caso mais a ida pela rede
-          const age = Math.max(0, (now - off - ts) / 1000) + GOLF_PREDICT.LATENCY;
+          // a idade do quadro: do relógio sincronizado (se o servidor mandou a hora) ou um palpite da ida pela rede
+          const age = f.w !== undefined ? Math.min(0.4, Math.max(0, (serverNow() - f.w) / 1000)) : 0.05;
+          hc = { t: f.t + age, at: now };
           for (const b of f.balls) world.apply(b[0]!, { pos: [b[1]!, b[2]!, b[3]!], vel: [b[4]!, b[5]!, b[6]!], st: b[7]!, age });
         }),
       );
@@ -346,7 +348,7 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
         if (keys.current.l) sc.yaw -= dt * 1.8;
         if (keys.current.r) sc.yaw += dt * 1.8;
         const inf = infoRef.current;
-        const holeT = serverMs(nowMs) / 1000;
+        const holeT = holeNow(nowMs);
         const balls: { slot: number; look: GolfBallLook; pos: V3; vel: V3; hidden?: boolean }[] = [];
         let focus: V3 = startPos;
         const mySlot = inf.slots[me];
@@ -427,15 +429,12 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
   const showBoard = board || held;
   const last = info.results[info.results.length - 1];
   const myName = info.names[me] as GolfScoreName | undefined;
-  const live = members.filter((m) => m.id !== me && (info.status[m.id] ?? 0) < 2);
-  const watching = live.find((m) => m.id === watch) ?? live[0] ?? null;
-  watchRef.current = watching?.id ?? null;
+  const liveIds = golfWatchList(members.map((m) => m.id), info.status, me);
+  const watchId = golfPickWatch(liveIds, watch);
+  const watching = members.find((m) => m.id === watchId) ?? null;
+  watchRef.current = watchId;
   const spectating = stage === 'play' && myStatus >= 2 && !cele;
-  const cycle = (d: number) => {
-    if (live.length < 2) return;
-    const i = Math.max(0, live.findIndex((m) => m.id === watching?.id));
-    setWatch(live[(i + d + live.length) % live.length]!.id);
-  };
+  const cycle = (d: 1 | -1) => setWatch(golfCycleWatch(liveIds, watchId, d));
   const lastHole = hole + 1 >= info.levels.length;
   const closing = stage === 'cleared' && !lastHole && left < 900;
   const sheet = <GolfSheet info={info} members={members} me={me} hole={hole} />;
@@ -496,12 +495,12 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
         <div className="mg-spec" data-testid="golf-spectate">
           {watching ? (
             <>
-              <button type="button" className="mg-pill ghost" onClick={() => cycle(-1)} disabled={live.length < 2} aria-label="Jogador anterior">‹</button>
+              <button type="button" className="mg-pill ghost" onClick={() => cycle(-1)} disabled={liveIds.length < 2} aria-label="Jogador anterior">‹</button>
               <div className="mg-spec-who">
                 <span className="mg-kick">{myStatus === 2 ? 'No buraco! Assistindo' : 'Assistindo'}</span>
                 <b>{nameOf(watching.id, watching.username)}</b>
               </div>
-              <button type="button" className="mg-pill ghost" onClick={() => cycle(1)} disabled={live.length < 2} aria-label="Próximo jogador">›</button>
+              <button type="button" className="mg-pill ghost" onClick={() => cycle(1)} disabled={liveIds.length < 2} aria-label="Próximo jogador">›</button>
             </>
           ) : (
             <div className="mg-spec-who"><span className="mg-kick">Esperando o buraco fechar</span></div>
