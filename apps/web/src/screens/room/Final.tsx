@@ -12,6 +12,11 @@ import {
   useMeId,
 } from '@/lib/rooms';
 import { meters, raceTime, roomColor } from '@/games/atravessa/AtravessaReveal';
+import { RoomPodium } from '@/components/final/RoomPodium';
+import { GameCover } from '@/components/GameCover';
+import { ROOM_GAME_LABEL } from '@/lib/invites';
+import { themeVars } from '@/lib/game-theme';
+import './room-final.css';
 
 /** Atravessa!: o que cada um fez. Infinito = metros somados; Checkpoint = tempo da chegada, ou a distância de quem não chegou. */
 function AtravessaScore({
@@ -61,7 +66,6 @@ export function Final({ snapshot }: { snapshot: RoomSnapshot }) {
   const votes = here.filter((m) => m.rematch).length;
 
   const rows = snapshot.final ?? [];
-  const winner = rows[0];
   const myRow = rows.find((r) => r.userId === me);
   const nameOf = (r: { userId: string; username: string }) =>
     r.userId.startsWith('guest:') ? r.username : at(r.username);
@@ -95,69 +99,42 @@ export function Final({ snapshot }: { snapshot: RoomSnapshot }) {
     );
 
   return (
-    <section className="screen rm rm-final">
-      <h1>Pódio</h1>
-      <div className="rm-final-cols">
-        <div className="rm-final-main">
-          {winner && (
-            <div className={`rm-winner${winner.userId === me ? ' me' : ''}`}>
-              <div className="mono rm-label">
-                {winner.userId === me ? 'VOCÊ VENCEU' : 'VENCEDOR'}
-              </div>
-              <div className="rm-winner-row">
-                {atravessa && (
-                  <span
-                    className="rm-swatch"
-                    style={{ background: roomColor(snapshot, winner.userId) }}
-                    aria-hidden="true"
-                  />
-                )}
-                <b>{nameOf(winner)}</b>
-                <span className="rm-result-score">{score(winner)}</span>
-              </div>
-              {winner.userId !== me && myRow && (
-                <div className="mono rm-winner-me">Você ficou em {myRow.placement}º lugar</div>
-              )}
-            </div>
-          )}
-          {rows.length > 1 && (
-            <ol className="rm-podium" start={2}>
-              {rows
-                .filter((r) => r !== winner)
-                .map((r) => (
-                  <li key={r.userId} className={`rm-pod${r.userId === me ? ' me' : ''}`}>
-                    <span className="mono rm-pos">{r.placement}º</span>
-                    {atravessa && (
-                      <span
-                        className="rm-swatch"
-                        style={{ background: roomColor(snapshot, r.userId) }}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="rm-result-name">{nameOf(r)}</span>
-                    <span className="rm-result-score">{score(r)}</span>
-                  </li>
-                ))}
-            </ol>
+    <section className="rmf" style={themeVars(snapshot.game)} data-testid="room-final">
+      <header className="rmf-hero">
+        <GameCover game={snapshot.game} label={false} />
+        <div>
+          <span className="rmf-tag mono">FIM DA PARTIDA</span>
+          <h1>{ROOM_GAME_LABEL[snapshot.game] ?? 'Sala'}</h1>
+        </div>
+      </header>
+      <div className="rmf-cols">
+        <div className="rmf-main">
+          <RoomPodium
+            rows={rows}
+            me={me}
+            nameOf={nameOf}
+            score={(r) => score(rows.find((x) => x.userId === r.userId) ?? (r as (typeof rows)[number]))}
+            swatch={atravessa ? (r) => roomColor(snapshot, r.userId) : undefined}
+            testId="final-podium"
+          />
+          {myRow && myRow.placement > 1 && (
+            <p className="rmf-me mono">Você ficou em {myRow.placement}º lugar</p>
           )}
           {guest && <GuestNotice />}
-          <p className="mono rm-hint">Partida de sala: não entra no ranking.</p>
+          <p className="mono rmf-hint">Partida de sala: não entra no ranking.</p>
         </div>
 
-        <div className="rm-final-side">
-          <section className="rm-vote" aria-label="Jogar de novo">
-            <div className="rm-vote-head">
+        <div className="rmf-side">
+          <section className="rmf-card" aria-label="Jogar de novo">
+            <div className="rmf-vote-head">
               <h2>Jogar de novo?</h2>
               <span className="mono">
                 {votes} de {here.length}
               </span>
             </div>
-            <ul className="rm-chips">
+            <ul className="rmf-chips">
               {snapshot.members.map((m) => (
-                <li
-                  key={m.id}
-                  className={`rm-chip${m.rematch ? ' on' : ''}${m.connected ? '' : ' off'}`}
-                >
+                <li key={m.id} className={`rmf-chip${m.rematch ? ' on' : ''}${m.connected ? '' : ' off'}`}>
                   {at(m.username)}
                   <small className="mono">
                     {!m.connected ? 'SEM CONEXÃO' : m.rematch ? 'QUER' : 'PENSANDO'}
@@ -165,7 +142,7 @@ export function Final({ snapshot }: { snapshot: RoomSnapshot }) {
                 </li>
               ))}
             </ul>
-            <p className="mono rm-hint">
+            <p className="mono rmf-hint">
               {voted
                 ? 'Seu voto foi enviado. Quando todo mundo votar, o líder libera o começo.'
                 : 'Quando todo mundo votar, o líder libera o começo. Quem não quer, sai.'}
@@ -177,27 +154,22 @@ export function Final({ snapshot }: { snapshot: RoomSnapshot }) {
               {message}
             </p>
           )}
-          <div className="stack">
+          <div className="rmf-actions">
             <button
               type="button"
-              className={voted ? 'btn ghost' : 'btn alt'}
+              className={`rmf-main-btn${voted ? ' ghost' : ''}`}
               data-sfx="toggle"
               aria-checked={voted}
               onClick={() => sendRoom('vote', { again: !voted })}
             >
               {voted ? 'Mudei de ideia' : 'Jogar de novo'}
             </button>
-            <div className="lb-leave">
-              <button type="button" className="lb-textbtn" data-sfx="back" onClick={leaveRoom}>
+            <div className="rmf-leave">
+              <button type="button" className="rmf-link" data-sfx="back" onClick={leaveRoom}>
                 Sair da sala
               </button>
               {mine?.isHost && (
-                <button
-                  type="button"
-                  className="lb-textbtn danger"
-                  data-sfx="remove"
-                  onClick={() => setClosing(true)}
-                >
+                <button type="button" className="rmf-link danger" data-sfx="remove" onClick={() => setClosing(true)}>
                   Encerrar sala
                 </button>
               )}

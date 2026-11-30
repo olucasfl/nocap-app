@@ -1,0 +1,159 @@
+/* Fim de partida de sala (spec 091): vencedor, pódio com medalhas e lista; só opacity/transform animam */
+.rp {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 14px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 2px solid color-mix(in srgb, var(--rp-a) 60%, transparent);
+}
+.rp-winner {
+  margin: 0;
+  text-align: center;
+  font: 900 clamp(30px, 8vw, 52px) / 1 var(--font-display);
+  text-transform: uppercase;
+  color: var(--rp-a);
+}
+.rp-winner small {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: var(--rp-ink, #f4f6fb);
+  opacity: 0.8;
+}
+.rp-podium {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+}
+.rp-podium .step {
+  flex: 1;
+  max-width: 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 10px 6px 12px;
+  border-radius: 16px 16px 0 0;
+  background: rgba(255, 255, 255, 0.12);
+  text-align: center;
+  transform-origin: bottom;
+  animation: sp-rise 0.5s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+.rp-podium .p1 {
+  min-height: 190px;
+  background: var(--rp-a);
+  color: #111;
+}
+.rp-podium .p2 {
+  min-height: 150px;
+  animation-delay: 0.12s;
+}
+.rp-podium .p3 {
+  min-height: 120px;
+  animation-delay: 0.24s;
+}
+.rp-podium .name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 900 18px/1.1 var(--font-display);
+}
+.rp-podium .pts {
+  font-size: 13px;
+  font-weight: 800;
+}
+.medal {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid #111;
+  color: #111;
+  font: 900 22px/1 var(--font-display);
+  background: #cfd5df;
+}
+.medal[data-medal='ouro'] {
+  background: #ffd23f;
+}
+.medal[data-medal='prata'] {
+  background: #d7dde8;
+}
+.medal[data-medal='bronze'] {
+  background: #e0955a;
+}
+
+.rp {
+  color: var(--rp-ink, #f4f6fb);
+}
+.rp-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rp-rows li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 4px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.rp-rows li.me {
+  background: var(--rp-a);
+  color: #111;
+}
+.rp-rows b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 900 17px/1.1 var(--font-display);
+}
+.rp-rows .pos {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: #111;
+  color: #fff;
+}
+.rp-podium .name.me::after {
+  content: ' (você)';
+  font-weight: 700;
+}
+.rp-podium .sw {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border: 2px solid #111;
+  border-radius: 50%;
+}
+@keyframes sp-rise {
+  from {
+    transform: scaleY(0.2);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-podium .step {
+    animation: none;
+  }
+}

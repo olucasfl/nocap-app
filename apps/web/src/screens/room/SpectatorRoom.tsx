@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { GAME_LANDING } from '@/components/GameLanding';
+import { RoomPodium } from '@/components/final/RoomPodium';
+import { themeOf, themeVars } from '@/lib/game-theme';
 import { GameCover } from '@/components/GameCover';
 import { PeopleList } from '@/components/PeopleList';
 import { ROOM_GAME_LABEL } from '@/lib/invites';
@@ -61,21 +62,6 @@ export function liveRows(s: RoomSnapshot): { title: string; rows: Row[] } | null
   return null;
 }
 
-/** As cores de cada jogo (as mesmas das telas próprias deles); jogos sem tela própria usam azul e noite. */
-const THEME: Record<string, { a: string; b: string }> = {
-  golf: { a: '#b8f03a', b: '#0a1510' },
-  foxshot: { a: '#ff7d26', b: '#1a1208' },
-  color: { a: '#ff5a4d', b: '#1b0f12' },
-  time: { a: '#ffd23f', b: '#18140a' },
-  eco: { a: '#33c27f', b: '#0a1812' },
-  impostor: { a: '#ff6a2b', b: '#14120f' },
-  foxcap: { a: '#2f5bff', b: '#0b0e17' },
-};
-function themeOf(game: string) {
-  const land = (GAME_LANDING as Record<string, { a: string; b: string } | undefined>)[game];
-  return land ?? THEME[game] ?? { a: '#2f5bff', b: '#0b0e17' };
-}
-
 const PHASE: Record<string, string> = {
   lobby: 'Esperando o líder começar',
   show: 'Partida em andamento',
@@ -84,8 +70,6 @@ const PHASE: Record<string, string> = {
   play: 'Partida em andamento',
   final: 'Fim da partida',
 };
-
-const MEDAL = ['ouro', 'prata', 'bronze'] as const;
 
 /**
  * A tela de quem ASSISTE a sala (spec 091, item 12): o que a sala mostra a todos (fase, tempo, placar ao vivo, quem está
@@ -116,17 +100,12 @@ export function SpectatorRoom({ snapshot }: { snapshot: RoomSnapshot }) {
     await entry.join(code);
   };
   const final = snapshot.phase === 'final' ? (snapshot.final ?? []) : null;
-  const podium = final ? final.filter((r) => r.placement <= 3) : [];
-  const rest = final ? final.filter((r) => r.placement > 3) : [];
-  const winners = final ? final.filter((r) => r.placement === 1) : [];
-  // pódio em degraus: 2º, 1º, 3º (empates dividem o degrau)
-  const steps = [2, 1, 3].map((place) => ({ place, rows: podium.filter((r) => r.placement === place) })).filter((x) => x.rows.length > 0);
   return (
     <section
       className="sp"
       data-testid="spectator-room"
       aria-label="Assistindo a sala"
-      style={{ ['--sp-a' as string]: theme.a, ['--sp-b' as string]: theme.b }}
+      style={{ ['--sp-a' as string]: theme.a, ['--sp-b' as string]: theme.b, ...themeVars(snapshot.game) }}
     >
       <header className="sp-hero">
         <GameCover game={snapshot.game} label={false} />
@@ -147,36 +126,13 @@ export function SpectatorRoom({ snapshot }: { snapshot: RoomSnapshot }) {
       </p>
 
       {final && (
-        <section className="sp-final" aria-label="Resultado final" data-testid="sp-final">
-          <h2 className="sp-winner">
-            <small className="mono">{winners.length > 1 ? 'EMPATE NO TOPO' : 'VENCEDOR'}</small>
-            {winners.map((r) => at(r.username)).join(' e ') || 'Sem vencedor'}
-          </h2>
-          <ol className="sp-podium" aria-label="Pódio">
-            {steps.map(({ place, rows }) => (
-              <li key={place} className={`step p${place}`}>
-                <span className="medal" data-medal={MEDAL[place - 1]} aria-label={`${place}º lugar`}>
-                  {place}
-                </span>
-                {rows.map((r) => (
-                  <b key={r.userId} className="name">{at(r.username)}</b>
-                ))}
-                <span className="pts mono">{rows[0]!.totalTenths}</span>
-              </li>
-            ))}
-          </ol>
-          {rest.length > 0 && (
-            <ol className="sp-rows rest" start={4}>
-              {rest.map((r) => (
-                <li key={r.userId}>
-                  <span className="sp-pos mono">{r.placement}</span>
-                  <b>{at(r.username)}</b>
-                  <span className="mono">{r.totalTenths}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
+        <RoomPodium
+          rows={final}
+          me={me}
+          nameOf={(r) => at(r.username)}
+          score={(r) => final.find((x) => x.userId === r.userId)?.totalTenths ?? 0}
+          testId="sp-final"
+        />
       )}
 
       {live && !final && (

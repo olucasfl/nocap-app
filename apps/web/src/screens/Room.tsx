@@ -383,8 +383,11 @@ function RoomPageInner({ code, game = 'color' }: { code?: string; game?: RoomGam
     return <BolaRoomPlay snapshot={snapshot} />;
   }
 
+  // O fim de partida das demais salas (Mesmíssima, Já Deu?, Ecooo...) ocupa a tela toda, com o tema do jogo.
+  if (snapshot?.phase === 'final') return withDock(<Final snapshot={snapshot} />, snapshot);
+
   return (
-    <Page rail={!snapshot || snapshot.phase === 'lobby' || snapshot.phase === 'final'}>
+    <Page rail={!snapshot || snapshot.phase === 'lobby'}>
       <Header
         round={
           snapshot &&
@@ -394,8 +397,7 @@ function RoomPageInner({ code, game = 'color' }: { code?: string; game?: RoomGam
           snapshot.game !== 'golf' &&
           snapshot.game !== 'bola' &&
           snapshot?.round &&
-          snapshot.phase !== 'lobby' &&
-          snapshot.phase !== 'final'
+          snapshot.phase !== 'lobby'
             ? `${snapshot.round.index + 1}/${snapshot.round.total}`
             : undefined
         }
@@ -431,7 +433,6 @@ function RoomPageInner({ code, game = 'color' }: { code?: string; game?: RoomGam
           'tutorial',
           'big',
         ].includes(snapshot.phase) && <Play snapshot={snapshot} />}
-      {snapshot?.phase === 'final' && <Final snapshot={snapshot} />}
       {/* no lobby o chat é a aba Chat; o botão flutuante só existe durante a partida (spec 091, P2) */}
       {snapshot && snapshot.phase !== 'lobby' && <RoomChatDock snapshot={snapshot} />}
     </Page>
