@@ -31,6 +31,9 @@ const GAMES: { id: string; play: string }[] = [
   { id: 'pingpong', play: 'png-play' },
   { id: 'atravessa', play: 'atr-play' },
   { id: 'desmorona', play: 'dsm-play' },
+  { id: 'color', play: 'spectator-stage' },
+  { id: 'time', play: 'spectator-stage' },
+  { id: 'eco', play: 'spectator-stage' },
 ];
 
 for (const g of GAMES) {
@@ -52,7 +55,8 @@ for (const g of GAMES) {
     await expect(A.getByTestId('themed-lobby')).toHaveAttribute('data-game', g.id, { timeout: 20_000 });
     await B.getByRole('button', { name: /ESTOU PRONTO/i }).click();
     await A.getByRole('button', { name: /COMEÇAR/i }).click({ force: true });
-    await A.getByTestId(g.play).waitFor({ timeout: 30_000 });
+    if (g.play !== 'spectator-stage') await A.getByTestId(g.play).waitFor({ timeout: 30_000 });
+    else await A.waitForTimeout(1500);
 
     const C = await mk(browser);
     await C.goto(`/sala/${code}`);

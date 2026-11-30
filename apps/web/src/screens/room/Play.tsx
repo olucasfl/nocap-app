@@ -102,7 +102,7 @@ export function Play({ snapshot }: { snapshot: RoomSnapshot }) {
         />
       )}
       {snapshot.phase === 'pick' &&
-        (mine?.locked ? (
+        (mine?.locked || snapshot.spectating ? (
           <Waiting snapshot={snapshot} />
         ) : (
           <PickScreen

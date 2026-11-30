@@ -236,3 +236,9 @@
     animation: none;
   }
 }
+
+/* Cena de rodada para quem assiste: a tela dos jogadores, só para olhar */
+.spr-stage { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; }
+.spr-stage-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: max(8px, env(safe-area-inset-top)) 12px 8px; position: sticky; top: 0; z-index: 5; background: var(--paper, #fff); }
+.spr-stage-bar .spr-leave { min-height: 44px; }
+.spr-stage-body { position: relative; min-width: 0; }

@@ -21,6 +21,7 @@ import { Final } from './room/Final';
 import { SpectatorRoom } from './room/SpectatorRoom';
 import { Lobby } from './room/Lobby';
 import { Play } from './room/Play';
+import { SpectatorStage } from './room/SpectatorStage';
 import { AtravessaRoomPlay } from '@/games/atravessa/AtravessaRoomPlay';
 import { DesmoronaRoomPlay } from '@/games/desmorona/DesmoronaRoomPlay';
 import { DesmoronaRoomFinal } from '@/games/desmorona/DesmoronaRoomFinal';
@@ -337,6 +338,10 @@ function RoomPageInner({ code, game = 'color' }: { code?: string; game?: RoomGam
       return withDock(<GolfRoomPlay snapshot={snapshot} />, snapshot);
     }
     // as telas de partida destes jogos já sabem assistir (câmera segue quem corre/joga): quem assiste usa a cena de verdade
+    // jogos de rodada: a tela da rodada (a mesma dos jogadores), só para olhar
+    if ((inPlay || snapshot.phase === 'reveal') && ['color', 'time', 'eco'].includes(snapshot.game)) {
+      return withDock(<SpectatorStage snapshot={snapshot} />, snapshot);
+    }
     if (inPlay && snapshot.game === 'foxgp') return withDock(<GpRoomPlay snapshot={snapshot} />, snapshot);
     if (inPlay && snapshot.game === 'atravessa') return withDock(<AtravessaRoomPlay snapshot={snapshot} />, snapshot);
     if (inPlay && snapshot.game === 'desmorona') return withDock(<DesmoronaRoomPlay snapshot={snapshot} />, snapshot);
