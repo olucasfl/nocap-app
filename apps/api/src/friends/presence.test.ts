@@ -16,6 +16,8 @@ describe('PresenceService', () => {
     expect((await service.of(['ana'])).get('ana')!.activity).toEqual({ state: 'game', game: 'foxgp' });
     await service.touch('ana', { state: 'room', game: null });
     expect((await service.of(['ana'])).get('ana')!.activity).toEqual({ state: 'room', game: null });
+    await service.touch('ana', { state: 'room', game: null, code: 'ABCD' });
+    expect((await service.of(['ana'])).get('ana')!.activity).toEqual({ state: 'room', game: null, code: 'ABCD' });
     await service.touch('ana');
     expect((await service.of(['ana'])).get('ana')!.activity).toBeNull();
     await service.touch('ana', { state: 'menu', game: null });

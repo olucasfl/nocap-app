@@ -15,6 +15,8 @@ export interface Activity {
   state: 'game' | 'room' | 'menu';
   /** Id do jogo (só com `state: 'game'`), como `foxgp` ou `color`. */
   game: string | null;
+  /** Código da sala (só com `state: 'room'`): deixa os amigos entrarem. */
+  code?: string | null;
 }
 
 export interface Presence {

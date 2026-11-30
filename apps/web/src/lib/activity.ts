@@ -3,7 +3,7 @@
  * Vai no batimento do app (`/me/ping`) e aparece para os amigos como "online · jogando X". Só o tipo e o id do jogo
  * saem do aparelho; nada além disso.
  */
-export type Activity = { state: 'game'; game: string } | { state: 'room'; game: null } | { state: 'menu'; game: null };
+export type Activity = { state: 'game'; game: string } | { state: 'room'; game: null; code?: string | null } | { state: 'menu'; game: null };
 
 export const GAME_LABELS: Record<string, string> = {
   color: 'Mesmíssima',

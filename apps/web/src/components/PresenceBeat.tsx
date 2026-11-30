@@ -3,6 +3,7 @@ import { useRouterState } from '@tanstack/react-router';
 import { activityFor } from '@/lib/activity';
 import { useAuth } from '@/lib/auth';
 import { sendPing } from '@/lib/friends';
+import { currentRoomCode } from '@/lib/rooms';
 
 /** De quanto em quanto tempo o app aberto avisa que a pessoa está online (e o que está fazendo). */
 export const PING_MS = 20_000;
@@ -37,7 +38,7 @@ export function PresenceBeat() {
         state === 'game' && game
           ? ({ state: 'game', game } as const)
           : state === 'room'
-            ? ({ state: 'room', game: null } as const)
+            ? ({ state: 'room', game: null, code: currentRoomCode() } as const)
             : ({ state: 'menu', game: null } as const);
       void sendPing(a).catch(() => undefined);
     };

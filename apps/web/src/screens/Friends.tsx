@@ -7,6 +7,7 @@ import { Field } from '@/components/Field';
 import { ApiError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { gameLabel } from '@/lib/labels';
+import { JoinFriendRoom, friendRoomCode } from '@/components/JoinFriendRoom';
 import { activityText } from '@/lib/activity';
 import { readRecent } from '@/lib/recent-players';
 import {
@@ -470,6 +471,9 @@ export function Friends() {
                                 ›
                               </span>
                             </Link>
+                            {p.online && friendRoomCode(p.activity) && (
+                              <JoinFriendRoom code={friendRoomCode(p.activity)!} className="btn alt fr-join" testId="friend-join" />
+                            )}
                           </li>
                         ))}
                       </ul>

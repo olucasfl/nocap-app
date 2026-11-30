@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { GameCoverAny } from '@/components/GameCoverAny';
+import { JoinFriendRoom, friendRoomCode } from '@/components/JoinFriendRoom';
 import { activityText, GAME_LABELS, type Activity } from '@/lib/activity';
 import { avatarColorOf, favoriteLabel, memberSince } from '@/lib/profile';
 import { streakLabel, type Stats } from '@/lib/stats';
@@ -84,12 +85,14 @@ export function Highlights({ stats, hidden }: { stats: Stats | null | undefined;
 export function NowCard({ activity }: { activity: Activity | null | undefined }) {
   if (!activity) return null;
   const text = activityText(activity) ?? 'No menu';
+  const code = friendRoomCode(activity);
   return (
     <section className="pfv-card pfv-now" aria-label="Agora" data-testid="now-card">
       {activity.state === 'game' && activity.game ? <GameCoverAny game={activity.game} /> : <span className="pfv-now-dot" aria-hidden="true" />}
       <div>
         <span className="mono pfv-kicker">AGORA</span>
         <b>{text.charAt(0).toUpperCase() + text.slice(1)}</b>
+        {code && <JoinFriendRoom code={code} className="btn alt pfv-btn" testId="now-join" />}
       </div>
     </section>
   );

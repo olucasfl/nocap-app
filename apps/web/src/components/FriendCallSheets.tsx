@@ -7,6 +7,7 @@ import type { Friend } from '@/lib/friends';
 import { ROOM_GAME_LABEL } from '@/lib/invites';
 import { useRoomEntry } from '@/lib/my-room';
 import { queueInvites, type RoomGame } from '@/lib/rooms';
+import { JoinFriendRoom, friendRoomCode } from '@/components/JoinFriendRoom';
 import { NicknameDialog } from '@/components/NicknameDialog';
 import { RoomConflictDialog } from '@/components/RoomConflictDialog';
 import './friend-call.css';
@@ -52,6 +53,7 @@ function Sheet({ label, onClose, children }: { label: string; onClose: () => voi
 export function FriendCard({ friend, onClose, onCall }: { friend: Friend; onClose: () => void; onCall: () => void }) {
   const navigate = useNavigate();
   const doing = activityText(friend.activity);
+  const roomCode = friendRoomCode(friend.activity);
   return (
     <Sheet label={`Amigo ${friend.username}`} onClose={onClose}>
       <div className="fc-head">
@@ -67,9 +69,10 @@ export function FriendCard({ friend, onClose, onCall }: { friend: Friend; onClos
         </div>
       </div>
       <div className="fc-actions">
+        {roomCode && <JoinFriendRoom code={roomCode} className="fc-act pri" testId="fc-join" />}
         <button
           type="button"
-          className="fc-act pri"
+          className={`fc-act${roomCode ? '' : ' pri'}`}
           data-testid="fc-call"
           onClick={() => {
             onClose();

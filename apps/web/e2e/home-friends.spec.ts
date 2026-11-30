@@ -44,3 +44,21 @@ test('Chamar vários: escolhe amigos, a barra mostra quantos e a folha pede o jo
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'test-results/home-call.png' });
 });
+
+test('amigo numa sala mostra "Entrar na sala dele" no cartão; quem está em jogo não mostra', async ({ page }) => {
+  await home(page);
+  const friends = page.getByTestId('hub-friend');
+  const n = await friends.count();
+  let seen = 0;
+  for (let i = 0; i < n; i++) {
+    await friends.nth(i).click();
+    const card = page.getByRole('dialog');
+    const joinable = await card.getByTestId('fc-join').count();
+    if (/@dudu/.test((await card.textContent()) ?? '')) {
+      expect(joinable).toBe(1);
+      seen++;
+    } else expect(joinable).toBe(0);
+    await page.keyboard.press('Escape');
+  }
+  expect(seen).toBe(1);
+});

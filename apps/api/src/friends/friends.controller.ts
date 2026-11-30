@@ -29,6 +29,11 @@ const pingSchema = z
           .regex(/^[a-z0-9-]{1,24}$/)
           .nullable()
           .optional(),
+        code: z
+          .string()
+          .regex(/^[A-Z]{4}$/)
+          .nullable()
+          .optional(),
       })
       .optional(),
   })
@@ -60,7 +65,13 @@ export class FriendsController {
     const a = body?.activity;
     await this.friends.ping(
       req.user.id,
-      a ? { state: a.state, game: a.state === 'game' ? (a.game ?? null) : null } : null,
+      a
+        ? {
+            state: a.state,
+            game: a.state === 'game' ? (a.game ?? null) : null,
+            ...(a.state === 'room' && a.code ? { code: a.code } : {}),
+          }
+        : null,
     );
     return { ok: true };
   }
