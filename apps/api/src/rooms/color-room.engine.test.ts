@@ -103,6 +103,70 @@ describe('lobby', () => {
   });
 });
 
+describe('interações entre pessoas (spec 091)', () => {
+  it('o líder tira alguém no meio da partida; a pessoa não volta até ser convidada de novo', () => {
+    const c = started(['ana', 'bia', 'caio']);
+    expect(c.room.currentPhase).toBe('show');
+    c.room.kick('ana', 'caio');
+    expect(c.room.has('caio')).toBe(false);
+    expect(() => c.room.join('caio', 'caio')).toThrow('O líder tirou você');
+    expect(c.room.isBanned('caio')).toBe(true);
+    c.room.unbanByName('Caio');
+    expect(c.room.isBanned('caio')).toBe(false);
+    // (a partida já começou: voltar só depois do lobby, mas o motivo deixou de ser a expulsão)
+    expect(() => c.room.join('caio', 'caio')).toThrow('A partida já começou');
+  });
+
+  it('avisos da sala: entrou, tirado e novo líder', () => {
+    const { room } = setup();
+    room.join('ana', 'ana');
+    room.join('bia', 'bia');
+    room.join('caio', 'caio');
+    expect(room.takeNotices()).toEqual(['ana entrou na sala.', 'bia entrou na sala.', 'caio entrou na sala.']);
+    // voltar com a conexão não conta como entrar de novo
+    room.disconnect('bia');
+    room.join('bia', 'bia');
+    expect(room.takeNotices()).toEqual([]);
+    room.kick('ana', 'caio');
+    expect(room.takeNotices()).toEqual(['caio foi tirado da sala.']);
+    room.disconnect('ana');
+    expect(room.takeNotices()).toEqual(['bia agora é líder.']);
+  });
+
+  it('passar a liderança: só o líder, só para quem está conectado', () => {
+    const { room } = setup();
+    room.join('ana', 'ana');
+    room.join('bia', 'bia');
+    room.join('caio', 'caio');
+    room.takeNotices();
+    expect(() => room.transferHost('bia', 'caio')).toThrow('Só quem criou');
+    expect(() => room.transferHost('ana', 'ana')).toThrow('já é o líder');
+    expect(() => room.transferHost('ana', 'zé')).toThrow('não está na sala');
+    room.disconnect('caio');
+    room.takeNotices();
+    expect(() => room.transferHost('ana', 'caio')).toThrow('sem conexão');
+    room.transferHost('ana', 'bia');
+    expect(room.isHost('bia')).toBe(true);
+    expect(room.isHost('ana')).toBe(false);
+    expect(room.takeNotices()).toEqual(['bia agora é líder.']);
+  });
+
+  it('menções com @: só quem está na sala, o apelido inteiro e nunca o autor', () => {
+    const { room, clock } = setup();
+    room.join('ana', 'ana');
+    room.join('bia', 'bia');
+    room.join('ananias', 'ananias');
+    const m1 = room.sendChat('bia', 'oi @ana e @Ananias, vamos?');
+    expect(m1.mentions?.sort()).toEqual(['ana', 'ananias']);
+    clock.advance(2000);
+    // "@ananias" não marca "ana"; marcar a si mesmo ou quem não existe não marca ninguém
+    const m2 = room.sendChat('bia', 'só @ananias aqui, @bia e @fantasma');
+    expect(m2.mentions).toEqual(['ananias']);
+    clock.advance(2000);
+    expect(room.sendChat('bia', 'sem marcar ninguém').mentions).toBeUndefined();
+  });
+});
+
 describe('partida', () => {
   it('show vira pick no tempo certo e o servidor guarda a seed', () => {
     const c = started();

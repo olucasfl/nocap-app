@@ -13,6 +13,8 @@ export interface ChatMessage {
   username: string;
   text: string;
   at: number;
+  /** Quem foi marcado com @ (ids). */
+  mentions?: string[];
 }
 
 /**
@@ -27,7 +29,7 @@ export class RoomChat {
 
   constructor(private readonly now: () => number) {}
 
-  send(userId: string, username: string, raw: string): ChatMessage {
+  send(userId: string, username: string, raw: string, mentions: string[] = []): ChatMessage {
     if (this.muted.has(userId)) throw new RoomError('O líder silenciou você nesta sala');
     // Sem caracteres de controle e com espaços normalizados: texto simples.
     const text = raw
@@ -47,7 +49,7 @@ export class RoomChat {
     }
     recent.push(t);
     this.sent.set(userId, recent);
-    const message = { id: ++this.seq, userId, username, text, at: t };
+    const message: ChatMessage = { id: ++this.seq, userId, username, text, at: t, ...(mentions.length ? { mentions } : {}) };
     this.messages.push(message);
     if (this.messages.length > CHAT_HISTORY) this.messages.shift();
     return message;

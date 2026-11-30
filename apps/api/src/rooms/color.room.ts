@@ -165,6 +165,21 @@ export class ColorRoom extends Room {
       this.act(c, (id) => this.engine.voteRematch(id, !!m?.again)),
     );
     this.onMessage('invite', (c, m: { username?: string }) => void this.invite(c, m?.username));
+    // vários convites de uma vez (Home: "Chamar N amigos"): até 7 por chamada, cada um com o seu resultado
+    this.onMessage('invites', (c, m: { usernames?: unknown }) => void this.inviteMany(c, m?.usernames));
+    // passar a liderança (só o líder, para quem está conectado)
+    this.onMessage('host', (c, m: { id?: string }) =>
+      this.act(c, (id) => this.engine.transferHost(id, String(m?.id ?? ''))),
+    );
+    // "fulano está digitando": só repassa aos outros, no máximo uma vez a cada 1,5 s por pessoa
+    this.onMessage('typing', (c) => {
+      const id = (c.userData as AuthData | undefined)?.id;
+      if (!id || !this.engine.has(id)) return;
+      const t = Date.now();
+      if (t - (this.typingAt.get(id) ?? 0) < 1500) return;
+      this.typingAt.set(id, t);
+      this.broadcast('typing', { id }, { except: c });
+    });
     // Só o líder encerra: todo mundo é avisado e sai, e a sala deixa de existir.
     this.onMessage('pause', (c) => this.act(c, (id) => this.engine.pauseGame(id)));
     this.onMessage('resume', (c) => this.act(c, (id) => this.engine.resumeGame(id)));
@@ -459,6 +474,33 @@ export class ColorRoom extends Room {
   }
 
   /** Convida um amigo para esta sala. Só no lobby, e só quem já está na sala. */
+  private readonly typingAt = new Map<string, number>();
+
+  private async inviteMany(client: Client, usernames: unknown) {
+    const list = Array.isArray(usernames) ? [...new Set(usernames.map((u) => String(u)))].slice(0, 7) : [];
+    const me = client.userData as AuthData | undefined;
+    const results: { username: string; ok: boolean; error?: string }[] = [];
+    try {
+      if (me?.guest) throw new RoomError('Crie uma conta para convidar amigos.');
+      if (!me || !roomDeps.invites) return;
+      if (this.engine.currentPhase !== 'lobby' && !this.engine.joinableInPlay) {
+        throw new RoomError('Só dá para convidar no lobby');
+      }
+      for (const username of list) {
+        try {
+          const sent = await roomDeps.invites.send(me, username, this.roomId, (id) => this.engine.has(id));
+          this.engine.unbanByName(sent.username);
+          results.push({ username: sent.username, ok: true });
+        } catch (e) {
+          results.push({ username, ok: false, error: e instanceof Error ? e.message : 'Não foi possível convidar' });
+        }
+      }
+      client.send('invitedMany', { results });
+    } catch (e) {
+      client.send('error', e instanceof Error ? e.message : 'Não foi possível convidar');
+    }
+  }
+
   private async invite(client: Client, username?: string) {
     const me = client.userData as AuthData | undefined;
     try {
@@ -470,6 +512,8 @@ export class ColorRoom extends Room {
       const sent = await roomDeps.invites.send(me, String(username ?? ''), this.roomId, (id) =>
         this.engine.has(id),
       );
+      // convidar de novo quem foi tirado libera a volta dele
+      this.engine.unbanByName(sent.username);
       client.send('invited', { username: sent.username });
     } catch (e) {
       client.send('error', e instanceof Error ? e.message : 'Não foi possível convidar');
@@ -485,6 +529,11 @@ export class ColorRoom extends Room {
     // Cada pessoa recebe o próprio estado: no Intruso, papel, cor e dica são secretos.
     for (const client of this.clients) {
       client.send('snapshot', this.engine.snapshot((client.userData as AuthData | undefined)?.id));
+    }
+    // Avisos da sala (entrou, novo líder, tirado): vão ao chat de todos e viram um aviso rápido
+    for (const text of this.engine.takeNotices()) {
+      this.broadcast('chat', this.engine.chat.system(text));
+      this.broadcast('notice', { text });
     }
     if (this.engine.currentPhase === 'final' && !this.saved && this.engine.persistable) {
       this.saved = true;

@@ -160,6 +160,11 @@ export class ColorRoomEngine {
   /** Conversa da sala (spec 014): só em memória. */
   chat: RoomChat;
 
+  /** Quem o líder tirou da sala (id → apelido): não volta com o mesmo código até o líder convidar de novo (spec 091). */
+  protected banned = new Map<string, string>();
+  /** Avisos da própria sala (entrou, saiu, novo líder) esperando para ir ao chat de todos; a sala esvazia a fila. */
+  private pendingNotices: string[] = [];
+
   constructor(opts: EngineOptions) {
     this.code = opts.code;
     this.now = opts.now;
@@ -179,10 +184,34 @@ export class ColorRoomEngine {
       this.ensureHost();
       return;
     }
+    if (this.banned.has(id)) throw new RoomError('O líder tirou você desta sala');
     if (this.phase !== 'lobby') throw new RoomError('A partida já começou');
     if (this.members.size >= this.maxPlayers) throw new RoomError('A sala está cheia');
     this.members.set(id, { id, username, connected: true, ready: false, joinedAt: this.now() });
     this.ensureHost();
+    this.notice(`${username} entrou na sala.`);
+  }
+
+  /** Um aviso da sala para o chat de todos (a sala do Colyseus esvazia a fila com `takeNotices`). */
+  protected notice(text: string) {
+    this.pendingNotices.push(text);
+  }
+
+  takeNotices(): string[] {
+    const out = this.pendingNotices;
+    this.pendingNotices = [];
+    return out;
+  }
+
+  /** Quem foi tirado por último, por apelido (para o líder convidar de novo). */
+  isBanned(id: string) {
+    return this.banned.has(id);
+  }
+
+  /** O líder convidou a pessoa de novo: ela pode voltar. */
+  unbanByName(username: string) {
+    const key = username.toLowerCase();
+    for (const [id, name] of this.banned) if (name.toLowerCase() === key) this.banned.delete(id);
   }
 
   /** Caiu a conexão (pode voltar). Se era o host, outra pessoa assume. */
@@ -224,7 +253,20 @@ export class ColorRoomEngine {
     const next = [...this.members.values()]
       .filter((m) => m.connected)
       .sort((a, b) => a.joinedAt - b.joinedAt)[0];
+    const before = this.hostId;
     this.hostId = next?.id ?? null;
+    if (next && before && before !== next.id) this.notice(`${next.username} agora é líder.`);
+  }
+
+  /** O líder passa a liderança para outra pessoa conectada (spec 091, item 14). */
+  transferHost(id: string, targetId: string) {
+    this.requireHost(id);
+    if (targetId === id) throw new RoomError('Você já é o líder');
+    const target = this.members.get(targetId);
+    if (!target) throw new RoomError('Essa pessoa não está na sala');
+    if (!target.connected) throw new RoomError('Essa pessoa está sem conexão. Escolha quem está online');
+    this.hostId = targetId;
+    this.notice(`${target.username} agora é líder.`);
   }
 
   /** Modo guardado no histórico quando não é `room` (Intruso e Siga o Líder têm o seu). */
@@ -415,7 +457,28 @@ export class ColorRoomEngine {
     const m = this.members.get(id);
     if (!m) throw new RoomError('Você não está na sala');
     if (!this.chatOpen()) throw new RoomError('O chat está fechado agora');
-    return this.chat.send(id, m.username, text);
+    return this.chat.send(id, m.username, text, this.mentionIds(text, id));
+  }
+
+  /** Quem foi marcado com @apelido na mensagem (só gente que está na sala, sem contar quem escreveu). */
+  protected mentionIds(text: string, authorId: string): string[] {
+    const found = new Set<string>();
+    const lower = text.toLowerCase();
+    for (const m of this.members.values()) {
+      if (m.id === authorId) continue;
+      const tag = `@${m.username.toLowerCase()}`;
+      let at = lower.indexOf(tag);
+      while (at !== -1) {
+        const next = lower[at + tag.length];
+        // o apelido tem de acabar ali (não vale "@ana" dentro de "@ananias")
+        if (next === undefined || !/[a-z0-9_]/.test(next)) {
+          found.add(m.id);
+          break;
+        }
+        at = lower.indexOf(tag, at + 1);
+      }
+    }
+    return [...found];
   }
 
   /** O líder silencia (ou libera) um membro no chat. */
@@ -426,12 +489,15 @@ export class ColorRoomEngine {
     return this.chat.toggleMute(targetId);
   }
 
+  /** Tira alguém da sala, no lobby ou no meio da partida (spec 091, P1). A pessoa não volta com o mesmo código. */
   kick(id: string, targetId: string): string {
     this.requireHost(id);
-    this.requirePhase('lobby');
     if (targetId === id) throw new RoomError('Você não pode se expulsar');
-    if (!this.members.has(targetId)) throw new RoomError('Essa pessoa não está na sala');
+    const target = this.members.get(targetId);
+    if (!target) throw new RoomError('Essa pessoa não está na sala');
+    this.banned.set(targetId, target.username);
     this.leave(targetId);
+    this.notice(`${target.username} foi tirado da sala.`);
     return targetId;
   }
 
