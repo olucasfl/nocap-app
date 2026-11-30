@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ChatPanel } from '@/components/Chat';
 import { useGameChat } from '@/lib/game-chat-state';
 import { BOL_TEAM_COLORS } from '@nocap/games';
+import { InvitePanel } from '@/screens/room/lobby/InvitePanel';
 import { PeopleList } from '@/components/PeopleList';
 import { at, useMeId, useRoom, type ChatMessage, type RoomSnapshot } from '@/lib/rooms';
+import '@/screens/room/lobby/lobby.css';
+import '@/components/friends-panel.css';
 import './game-chat.css';
 
 /** Quanto tempo uma mensagem nova fica à vista (ms) antes de sumir. */
@@ -110,7 +113,7 @@ function ChatPeopleTabs({ snapshot }: { snapshot: RoomSnapshot }) {
   const unread = useRoom((s) => s.unread);
   const mentions = useRoom((s) => s.unreadMentions);
   const me = useMeId();
-  const [tab, setTab] = useState<'chat' | 'people'>('chat');
+  const [tab, setTab] = useState<'chat' | 'people' | 'invite'>('chat');
   return (
     <>
       <div className="gc-tabs" role="tablist" aria-label="Sala">
@@ -120,12 +123,19 @@ function ChatPeopleTabs({ snapshot }: { snapshot: RoomSnapshot }) {
         <button type="button" role="tab" aria-selected={tab === 'people'} className={tab === 'people' ? 'on' : ''} data-testid="dock-tab-people" onClick={() => setTab('people')}>
           Pessoas · {snapshot.members.length}
         </button>
+        <button type="button" role="tab" aria-selected={tab === 'invite'} className={tab === 'invite' ? 'on' : ''} data-testid="dock-tab-invite" onClick={() => setTab('invite')}>
+          Convidar
+        </button>
       </div>
       {tab === 'chat' ? (
         <ChatPanel snapshot={snapshot} autoFocus colorOf={(id) => chatColor(snapshot, id)} />
-      ) : (
+      ) : tab === 'people' ? (
         <div className="gc-people">
           <PeopleList snapshot={snapshot} me={me} />
+        </div>
+      ) : (
+        <div className="gc-people" data-testid="dock-invite">
+          <InvitePanel snapshot={snapshot} />
         </div>
       )}
     </>

@@ -4,7 +4,7 @@ import { limiter } from '../common/rate-limit';
 import { FriendsService } from '../friends/friends.service';
 import { InvitesStore } from './invites.store';
 
-/** Convites para sala: para qualquer pessoa com conta, e só enquanto a sala está no lobby (ou, no Fut Fox, em partida) e tem vaga. */
+/** Convites para sala: para qualquer pessoa com conta, e em qualquer fase: no lobby (ou no Fut Fox, em partida) entra para jogar se tem vaga; no meio da partida entra assistindo. */
 @Injectable()
 export class InvitesService {
   readonly store = new InvitesStore();
@@ -35,7 +35,7 @@ export class InvitesService {
   }
 
   /** A sala existe, está no lobby e não lotou: devolve o que o convite mostra (jogo e gente), ou null. */
-  private async openInfo(code: string): Promise<{ game: string | null; members: number | null; max: number | null } | null> {
+  private async openInfo(code: string): Promise<{ playing?: boolean; game: string | null; members: number | null; max: number | null } | null> {
     try {
       const room = await matchMaker.getRoomById(code);
       if (!room || room.locked) return null;
@@ -44,9 +44,12 @@ export class InvitesService {
         | undefined;
       // quem assiste ocupa conexão mas não vaga: a lotação vem dos metadados da sala (jogadores), não de `room.clients`
       const full = metadata?.members != null && metadata?.max != null ? metadata.members >= metadata.max : room.clients >= room.maxClients;
-      const open = (metadata?.phase === 'lobby' || metadata?.joinable === true) && !full;
+      // em partida a pessoa entra assistindo (sem vaga): só some quando a sala lotou de gente, vagas e plateia
+      const seats = metadata?.phase === 'lobby' || metadata?.joinable === true;
+      const open = seats ? !full : room.clients < room.maxClients;
       if (!open) return null;
       return {
+        playing: !seats,
         game: metadata?.game ?? null,
         members: metadata?.members ?? room.clients,
         max: metadata?.max ?? room.maxClients,
@@ -58,7 +61,7 @@ export class InvitesService {
 
   async listFor(userId: string) {
     const codes = this.store.codesFor(userId);
-    const open = new Map<string, { game: string | null; members: number | null; max: number | null }>();
+    const open = new Map<string, { playing?: boolean; game: string | null; members: number | null; max: number | null }>();
     for (const code of codes) {
       const info = await this.openInfo(code);
       if (info) open.set(code, info);
@@ -71,6 +74,7 @@ export class InvitesService {
         from: { username: i.fromUsername },
         createdAt: new Date(i.createdAt).toISOString(),
         game: open.get(i.code)?.game ?? null,
+        playing: open.get(i.code)?.playing ?? false,
         members: open.get(i.code)?.members ?? null,
         max: open.get(i.code)?.max ?? null,
       }));

@@ -506,9 +506,6 @@ export class ColorRoom extends Room {
     try {
       if (me?.guest) throw new RoomError('Crie uma conta para convidar amigos.');
       if (!me || !roomDeps.invites) return;
-      if (this.engine.currentPhase !== 'lobby' && !this.engine.joinableInPlay) {
-        throw new RoomError('Só dá para convidar no lobby');
-      }
       for (const username of list) {
         try {
           const sent = await roomDeps.invites.send(me, username, this.roomId, (id) => this.engine.has(id));
@@ -529,9 +526,6 @@ export class ColorRoom extends Room {
     try {
       if (me?.guest) throw new RoomError('Crie uma conta para convidar amigos.');
       if (!me || !roomDeps.invites) return;
-      if (this.engine.currentPhase !== 'lobby' && !this.engine.joinableInPlay) {
-        throw new RoomError('Só dá para convidar no lobby');
-      }
       const sent = await roomDeps.invites.send(me, String(username ?? ''), this.roomId, (id) =>
         this.engine.has(id),
       );

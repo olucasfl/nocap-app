@@ -7,6 +7,8 @@ export interface RoomInvite {
   createdAt: string;
   /** O jogo e a lotação da sala, quando o servidor informa (o aviso mostra a capa e "2 de 8 na sala"). */
   game?: string | null;
+  /** A partida já começou: o convite entra assistindo. */
+  playing?: boolean;
   members?: number | null;
   max?: number | null;
 }

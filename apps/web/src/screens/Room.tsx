@@ -332,9 +332,15 @@ function RoomPageInner({ code, game = 'color' }: { code?: string; game?: RoomGam
   // Quem assiste (spec 091, item 12): o Mini Golf mostra a partida de verdade (a câmera segue quem joga); os outros jogos
   // mostram o que a sala mostra a todos (fase, tempo, placar ao vivo e pessoas), sem nada secreto.
   if (snapshot?.spectating) {
-    if (snapshot.game === 'golf' && (snapshot.phase === 'show' || snapshot.phase === 'play')) {
+    const inPlay = snapshot.phase === 'show' || snapshot.phase === 'play';
+    if (snapshot.game === 'golf' && inPlay) {
       return withDock(<GolfRoomPlay snapshot={snapshot} />, snapshot);
     }
+    // as telas de partida destes jogos já sabem assistir (câmera segue quem corre/joga): quem assiste usa a cena de verdade
+    if (inPlay && snapshot.game === 'foxgp') return withDock(<GpRoomPlay snapshot={snapshot} />, snapshot);
+    if (inPlay && snapshot.game === 'atravessa') return withDock(<AtravessaRoomPlay snapshot={snapshot} />, snapshot);
+    if (inPlay && snapshot.game === 'desmorona') return withDock(<DesmoronaRoomPlay snapshot={snapshot} />, snapshot);
+    if (inPlay && snapshot.game === 'pingpong') return withDock(<PingRoomPlay snapshot={snapshot} />, snapshot);
     return withDock(<SpectatorRoom snapshot={snapshot} />, snapshot);
   }
 

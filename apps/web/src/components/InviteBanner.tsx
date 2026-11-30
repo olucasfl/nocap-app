@@ -85,7 +85,8 @@ export function InviteBanner() {
 
   const accept = async () => {
     // Se não entrar, o convite fica (com o motivo escrito nele) para tentar de novo.
-    if (await entry.join(current.code)) gone(current.id);
+    const ok = current.playing ? await entry.watch(current.code) : await entry.join(current.code);
+    if (ok) gone(current.id);
   };
   const refuse = () => {
     gone(current.id);
@@ -148,7 +149,7 @@ export function InviteBanner() {
                 disabled={entry.busy}
                 onClick={() => void accept()}
               >
-                {entry.busy ? 'Entrando...' : entry.error ? 'Tentar de novo' : 'Entrar'}
+                {entry.busy ? 'Entrando...' : entry.error ? 'Tentar de novo' : current.playing ? 'Assistir' : 'Entrar'}
               </button>
               <button
                 type="button"
