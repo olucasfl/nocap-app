@@ -22,7 +22,7 @@ export async function appOutdated(): Promise<boolean> {
 }
 
 /** O que a pessoa estava fazendo ao ser parada: depois de atualizar, o app continua daí. */
-export type EntryAttempt = { kind: 'create'; game: string } | { kind: 'join'; code: string };
+export type EntryAttempt = { kind: 'create'; game: string } | { kind: 'join'; code: string } | { kind: 'watch'; code: string };
 
 const RESUME_KEY = 'nocap-resume-entry';
 const RESUME_MAX_AGE_MS = 5 * 60_000;

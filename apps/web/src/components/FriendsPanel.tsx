@@ -1,3 +1,4 @@
+import { WatchOffer } from '@/components/WatchOffer';
 import { useState, type FormEvent } from 'react';
 import { Field } from '@/components/Field';
 import { LoadFailed } from '@/components/LoadFailed';
@@ -90,6 +91,7 @@ export function FriendsPanel({ game }: { game: RoomGameId }) {
           <button type="submit" className="btn ghost" data-sfx="roomJoin" disabled={entry.busy}>
             Entrar
           </button>
+          <WatchOffer error={entry.error} code={code} busy={entry.busy} onWatch={(c) => void entry.watch(c)} />
         </form>
       </section>
       <NicknameDialog nick={entry.nick} />

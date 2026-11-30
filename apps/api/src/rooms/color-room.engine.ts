@@ -108,6 +108,9 @@ export interface FinalRow {
  * Regras da sala da Cor, sem rede nem relógio próprio: o Colyseus só entrega eventos e chama
  * `tick`. Tudo que importa (quem manda, quando avança, nota) é decidido aqui e é testável.
  */
+/** Quantas pessoas podem assistir uma sala ao mesmo tempo. */
+export const SPECTATORS_MAX = 16;
+
 export class ColorRoomEngine {
   readonly code: string;
   protected readonly now: () => number;
@@ -160,6 +163,9 @@ export class ColorRoomEngine {
   /** Conversa da sala (spec 014): só em memória. */
   chat: RoomChat;
 
+  /** Quem está assistindo (spec 091, item 12): não ocupa vaga, não pontua e não age; vê o que a sala mostra a todos. */
+  protected spectators = new Map<string, { id: string; username: string; joinedAt: number }>();
+
   /** Quem o líder tirou da sala (id → apelido): não volta com o mesmo código até o líder convidar de novo (spec 091). */
   protected banned = new Map<string, string>();
   /** Avisos da própria sala (entrou, saiu, novo líder) esperando para ir ao chat de todos; a sala esvazia a fila. */
@@ -187,9 +193,34 @@ export class ColorRoomEngine {
     if (this.banned.has(id)) throw new RoomError('O líder tirou você desta sala');
     if (this.phase !== 'lobby') throw new RoomError('A partida já começou');
     if (this.members.size >= this.maxPlayers) throw new RoomError('A sala está cheia');
+    // quem assistia e agora entra para jogar (no lobby) deixa de ser espectador
+    this.spectators.delete(id);
     this.members.set(id, { id, username, connected: true, ready: false, joinedAt: this.now() });
     this.ensureHost();
     this.notice(`${username} entrou na sala.`);
+  }
+
+  /** Entra assistindo, em qualquer fase (a sala cheia ou em andamento também). */
+  joinSpectator(id: string, username: string) {
+    if (this.members.has(id)) throw new RoomError('Você já está jogando nesta sala');
+    if (this.banned.has(id)) throw new RoomError('O líder tirou você desta sala');
+    const had = this.spectators.has(id);
+    if (!had && this.spectators.size >= SPECTATORS_MAX) throw new RoomError('Já tem muita gente assistindo esta sala');
+    this.spectators.set(id, { id, username, joinedAt: this.spectators.get(id)?.joinedAt ?? this.now() });
+    if (!had) this.notice(`${username} está assistindo.`);
+  }
+
+  leaveSpectator(id: string) {
+    this.spectators.delete(id);
+    this.chat.forget(id);
+  }
+
+  isSpectator(id: string) {
+    return this.spectators.has(id);
+  }
+
+  spectatorName(id: string): string | undefined {
+    return this.spectators.get(id)?.username;
   }
 
   /** Um aviso da sala para o chat de todos (a sala do Colyseus esvazia a fila com `takeNotices`). */
@@ -454,7 +485,7 @@ export class ColorRoomEngine {
   }
 
   sendChat(id: string, text: string): ChatMessage {
-    const m = this.members.get(id);
+    const m = this.members.get(id) ?? this.spectators.get(id);
     if (!m) throw new RoomError('Você não está na sala');
     if (!this.chatOpen()) throw new RoomError('O chat está fechado agora');
     return this.chat.send(id, m.username, text, this.mentionIds(text, id));
@@ -493,6 +524,13 @@ export class ColorRoomEngine {
   kick(id: string, targetId: string): string {
     this.requireHost(id);
     if (targetId === id) throw new RoomError('Você não pode se expulsar');
+    const watcher = this.spectators.get(targetId);
+    if (watcher) {
+      this.banned.set(targetId, watcher.username);
+      this.leaveSpectator(targetId);
+      this.notice(`${watcher.username} foi tirado da sala.`);
+      return targetId;
+    }
     const target = this.members.get(targetId);
     if (!target) throw new RoomError('Essa pessoa não está na sala');
     this.banned.set(targetId, target.username);
@@ -715,6 +753,11 @@ export class ColorRoomEngine {
       settings: this.settings,
       maxPlayers: this.maxPlayers,
       members,
+      /** Quem assiste (não ocupa vaga) e se quem pede o estado é um deles. */
+      spectators: [...this.spectators.values()]
+        .sort((a, b) => a.joinedAt - b.joinedAt)
+        .map((w) => ({ id: w.id, username: w.username })),
+      spectating: viewerId ? this.spectators.has(viewerId) : false,
       round:
         this.phase === 'lobby'
           ? null

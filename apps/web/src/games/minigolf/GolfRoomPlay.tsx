@@ -49,6 +49,10 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
   const navigate = useNavigate();
   const me = useMeId() ?? '';
   const info = snapshot.golf!;
+  // quem assiste a sala não tem bola: só acompanha as dos outros (a câmera segue quem ainda joga)
+  const watcher = !!snapshot.spectating;
+  const watcherRef = useRef(watcher);
+  watcherRef.current = watcher;
   const infoRef = useRef(info);
   infoRef.current = info;
   const snapRef = useRef(snapshot);
@@ -216,7 +220,7 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
         const slot = infoRef.current.slots[me];
         return slot !== undefined && world.has(slot) ? world.status(slot) : (infoRef.current.status[me] ?? 0);
       };
-      const canAim = () => infoRef.current.stage === 'play' && !world.predicting(infoRef.current.slots[me] ?? -1) && myStatus() === 0 && performance.now() - lastShot > 400;
+      const canAim = () => !watcherRef.current && infoRef.current.stage === 'play' && !world.predicting(infoRef.current.slots[me] ?? -1) && myStatus() === 0 && performance.now() - lastShot > 400;
       // botão direito no meio da puxada cancela a tacada (sem bater e sem girar a câmera)
       const cancelAim = () => {
         if (!drag || right) return false;
@@ -366,7 +370,7 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
         }
         // espectador: depois da cena do resultado, a câmera acompanha quem ainda joga
         const spec = watchRef.current ? inf.slots[watchRef.current] : undefined;
-        if ((inf.status[me] ?? 0) >= 2 && !celeRef.current && spec !== undefined) {
+        if (((inf.status[me] ?? 0) >= 2 || watcherRef.current) && !celeRef.current && spec !== undefined) {
           const wb = balls.find((b) => b.slot === spec);
           if (wb) {
             focus = wb.pos;
@@ -433,7 +437,7 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
   const watchId = golfPickWatch(liveIds, watch);
   const watching = members.find((m) => m.id === watchId) ?? null;
   watchRef.current = watchId;
-  const spectating = stage === 'play' && myStatus >= 2 && !cele;
+  const spectating = stage === 'play' && (myStatus >= 2 || watcher) && !cele;
   const cycle = (d: 1 | -1) => setWatch(golfCycleWatch(liveIds, watchId, d));
   const lastHole = hole + 1 >= info.levels.length;
   const closing = stage === 'cleared' && !lastHole && left < 900;
@@ -463,10 +467,12 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
             <div className="n">{clock(left)}</div>
           </div>
         )}
-        <div className="mg-hud" style={{ position: 'static', textAlign: 'center' }} data-testid="golf-strokes">
-          <div className="mg-kick">Tacadas</div>
-          <div className="n">{info.strokes[me] ?? 0}<small>/{GOLF_STROKE_LIMIT}</small></div>
-        </div>
+        {!watcher && (
+          <div className="mg-hud" style={{ position: 'static', textAlign: 'center' }} data-testid="golf-strokes">
+            <div className="mg-kick">Tacadas</div>
+            <div className="n">{info.strokes[me] ?? 0}<small>/{GOLF_STROKE_LIMIT}</small></div>
+          </div>
+        )}
         <button type="button" className="mg-pill ghost" onClick={() => setBoard((b) => !b)} data-testid="golf-board-btn">Placar</button>
       </div>
 
@@ -483,7 +489,7 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
         })}
       </div>
 
-      {stage === 'play' && power === null && myStatus === 0 && !loading && <div className="mg-hint">{HINT}</div>}
+      {stage === 'play' && !watcher && power === null && myStatus === 0 && !loading && <div className="mg-hint">{HINT}</div>}
       {cele && (
         <div className="mg-score mg-cele" data-testid="golf-holed" role="status">
           <span className="mg-tag">{cele.kind === 'holed' ? `${cele.strokes} ${cele.strokes === 1 ? 'tacada' : 'tacadas'} · Par ${info.par ?? ''}` : 'Limite de tacadas'}</span>

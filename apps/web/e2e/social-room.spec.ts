@@ -150,3 +150,40 @@ test('em partida: o líder tira alguém pelo botão da sala (Pessoas) e a pessoa
   await expect(B).not.toHaveURL(/\/sala\//, { timeout: 15_000 });
   await expect(B.getByText(/líder tirou você/i)).toBeVisible({ timeout: 10_000 });
 });
+
+test('assistir: entra numa sala em partida sem vaga, vê o jogo, não age e vê o resultado no fim', async ({ browser }) => {
+  const { A, B } = await twoInRoom(browser);
+  await B.getByRole('button', { name: /estou pronto/i }).first().click();
+  await A.getByRole('button', { name: /começar/i }).first().click({ timeout: 20_000 });
+  await expect(A.getByTestId('golf-time')).toBeVisible({ timeout: 20_000 });
+  const code = A.url().split('/sala/')[1]!.slice(0, 4);
+
+  // uma terceira pessoa abre o link: a partida já começou, e ela pode assistir
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 700 }, locale: 'pt-BR' });
+  const C = await ctx.newPage();
+  await C.addInitScript(() => localStorage.setItem('nocap-mute', '1'));
+  await C.goto(`/sala/${code}`);
+  await nick(C, 'Caio');
+  await expect(C.getByTestId('watch-offer')).toBeVisible({ timeout: 15_000 });
+  await C.getByTestId('watch-offer').click();
+  // a partida de verdade, em modo espectador: sem aviso de mira, com a barra "assistindo" e as pessoas
+  await expect(C.getByTestId('golf-spectate')).toBeVisible({ timeout: 25_000 });
+  await expect(C.locator('.mg-hint')).toHaveCount(0);
+  await expect(C.getByTestId('golf-strokes')).toHaveCount(0);
+  await C.waitForTimeout(500);
+  await C.screenshot({ path: 'test-results/spectator-golf.png' });
+  // os jogadores veem quem está assistindo (aba Pessoas) e o aviso no chat
+  await A.getByTestId('room-chat-btn').click();
+  await A.getByTestId('dock-tab-people').click();
+  await expect(A.getByTestId('pl-watchers')).toContainText('1 pessoa assistindo');
+  // quem assiste não ocupou vaga: a sala continua com 2 jogadores
+  await expect(A.getByTestId('dock-tab-people')).toContainText('2');
+
+  // fim: o líder encerra e quem assiste vê o resultado final na tela de espectador
+  await A.getByRole('button', { name: /fechar|×/i }).first().click().catch(() => undefined);
+  await A.getByTestId('golf-board-btn').click({ force: true });
+  await A.getByTestId('golf-end').click();
+  await expect(C.getByTestId('spectator-room')).toBeVisible({ timeout: 20_000 });
+  await expect(C.getByTestId('sp-final')).toBeVisible();
+  await C.screenshot({ path: 'test-results/spectator-final.png' });
+});

@@ -111,7 +111,7 @@ export function useLeaveRoom() {
   }, [queryClient]);
 }
 
-type Attempt = { kind: 'create'; game: RoomGame } | { kind: 'join'; code: string };
+type Attempt = { kind: 'create'; game: RoomGame } | { kind: 'join'; code: string } | { kind: 'watch'; code: string };
 /** A retomada pós-atualização roda uma vez por carregamento do app. */
 let resumed = false;
 
@@ -176,7 +176,7 @@ export function useRoomEntry(opts: { resume?: boolean } = {}) {
       setConflict(null);
       try {
         if (attempt.kind === 'create') await createRoom(attempt.game);
-        else await joinRoom(attempt.code);
+        else await joinRoom(attempt.code, { spectate: attempt.kind === 'watch' });
         void queryClient.invalidateQueries({ queryKey: MY_ROOM_KEY });
         // o endereço do navegador já é o link da sala: dá para copiar dele e mandar, igual ao "copiar link"
         const joined = currentRoomCode();
@@ -228,6 +228,8 @@ export function useRoomEntry(opts: { resume?: boolean } = {}) {
       }
       return run({ kind: 'join', code: c });
     },
+    /** Entrar só para assistir (sala cheia ou em partida). */
+    watch: (code: string) => run({ kind: 'watch', code: code.trim().toUpperCase() }),
     /** "Voltar para a sala X" do aviso de conflito. */
     backToCurrent: () => {
       const code = conflict?.code;

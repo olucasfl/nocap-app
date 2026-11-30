@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { Room, ServerError, matchMaker, type Client } from 'colyseus';
 import type { Auth } from '../auth/auth';
-import { ColorRoomEngine, MAX_PLAYERS, RoomError } from './color-room.engine';
+import { ColorRoomEngine, MAX_PLAYERS, RoomError, SPECTATORS_MAX } from './color-room.engine';
 import { TimeRoomEngine } from './time-room.engine';
 import { ImpostorSalaEngine } from './impostor/impostor-sala.engine';
 import { EcoRoomEngine } from './eco-room.engine';
@@ -219,6 +219,9 @@ export class ColorRoom extends Room {
       this.act(c, (id) => void this.engine.muteMember(id, String(m?.id ?? ''))),
     );
 
+    // vagas extras só para quem assiste: o limite de JOGADORES continua no motor (`maxPlayers`)
+    this.maxClients += SPECTATORS_MAX;
+
     this.setSimulationInterval(() => this.step(), this.tickMs);
   }
 
@@ -312,7 +315,9 @@ export class ColorRoom extends Room {
         }
       }
       if (auth.guest && this.engine.game === 'foxshot') throw new RoomError('O Counter Fox precisa de uma conta. Crie uma conta ou entre para jogar.');
-      this.engine.join(auth.id, auth.username);
+      // assistir: entra sem ocupar vaga, mesmo com a sala cheia ou em partida (spec 091, item 12)
+      if ((options as { spectate?: unknown } | null)?.spectate === true) this.engine.joinSpectator(auth.id, auth.username);
+      else this.engine.join(auth.id, auth.username);
     } catch (e) {
       throw new ServerError(409, e instanceof RoomError ? e.message : 'Não foi possível entrar');
     }
@@ -321,6 +326,7 @@ export class ColorRoom extends Room {
       username: auth.username,
       guest: auth.guest,
       q: (options as { q?: unknown } | null)?.q === 1,
+      spectator: (options as { spectate?: unknown } | null)?.spectate === true,
     };
     // Entrou de novo por uma conexão nova (link, código): a espera da conexão antiga não vale mais,
     // senão ela expiraria depois e tiraria da sala quem está jogando.
@@ -338,6 +344,16 @@ export class ColorRoom extends Room {
     this.dismissed.delete(client.sessionId);
     // Trocou de aparelho: a pessoa continua na sala pelo aparelho novo.
     if (why === 'replace') return;
+    // Quem assistia sai na hora (sem esperar reconexão): não segura nada na sala.
+    if ((client.userData as { spectator?: boolean } | undefined)?.spectator) {
+      const name = this.engine.spectatorName(user.id) ?? user.username;
+      this.engine.leaveSpectator(user.id);
+      this.cancelWaiting(user.id);
+      this.forget(user.id);
+      if (this.clients.length > 0) this.broadcast('chat', this.engine.chat.system(`${name} parou de assistir.`));
+      this.publish();
+      return;
+    }
     // Já foi tirada pelo servidor (`dropClient`): a vaga e o registro já foram liberados.
     if (why === 'gone') return;
     if (consented) {
@@ -397,7 +413,7 @@ export class ColorRoom extends Room {
 
   /** A conta está nesta sala (conectada ou esperando para reconectar). */
   hasMember(userId: string) {
-    return this.engine.has(userId);
+    return this.engine.has(userId) || this.engine.isSpectator(userId);
   }
 
   /** O que o app mostra em "Você está na sala ...". */

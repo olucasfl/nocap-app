@@ -1,3 +1,4 @@
+import { WatchOffer } from '@/components/WatchOffer';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { NicknameDialog } from '@/components/NicknameDialog';
@@ -77,6 +78,7 @@ export function MiniGolfHome() {
                     />
                     <button type="submit" className="mg-pill" disabled={entry.busy || code.length !== 4}>Entrar</button>
                   </form>
+                  <WatchOffer error={entry.error} code={code} busy={entry.busy} onWatch={(c) => void entry.watch(c)} />
                 </div>
               )}
               <button type="button" className="mg-pill ghost mgh-mid" onClick={() => void navigate({ to: '/minigolf/bola' })} data-testid="mg-customize">Personalizar bola</button>

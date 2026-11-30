@@ -42,8 +42,9 @@ export class InvitesService {
       const metadata = room.metadata as
         | { phase?: string; joinable?: boolean; game?: string; members?: number; max?: number }
         | undefined;
-      const open =
-        (metadata?.phase === 'lobby' || metadata?.joinable === true) && room.clients < room.maxClients;
+      // quem assiste ocupa conexão mas não vaga: a lotação vem dos metadados da sala (jogadores), não de `room.clients`
+      const full = metadata?.members != null && metadata?.max != null ? metadata.members >= metadata.max : room.clients >= room.maxClients;
+      const open = (metadata?.phase === 'lobby' || metadata?.joinable === true) && !full;
       if (!open) return null;
       return {
         game: metadata?.game ?? null,

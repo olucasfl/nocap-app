@@ -23,6 +23,7 @@ import { NicknameDialog } from '@/components/NicknameDialog';
 import { RoomConflictDialog } from '@/components/RoomConflictDialog';
 import { fetchFriends, type Friend } from '@/lib/friends';
 import { CallSheet, FriendCard } from '@/components/FriendCallSheets';
+import { WatchOffer } from '@/components/WatchOffer';
 import { activityText } from '@/lib/activity';
 import { norm } from '@/lib/home-daily';
 import { useRoomEntry } from '@/lib/my-room';
@@ -434,6 +435,7 @@ export function Hub() {
                     {entry.error}
                   </p>
                 )}
+                <WatchOffer error={entry.error} code={code} busy={entry.busy} onWatch={(c) => void entry.watch(c)} />
                 <button
                   type="button"
                   className="btn alt"

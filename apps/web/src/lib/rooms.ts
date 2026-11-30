@@ -332,6 +332,8 @@ export interface RoomSnapshot {
   members: RoomMember[];
   /** Quem está assistindo a sala (não ocupa vaga, não pontua). */
   spectators?: { id: string; username: string }[];
+  /** Quem recebe este estado está assistindo (não joga). */
+  spectating?: boolean;
   round: {
     index: number;
     total: number;
@@ -942,11 +944,11 @@ export async function createRoom(game: RoomGame = 'color') {
   }
 }
 
-export async function joinRoom(code: string) {
+export async function joinRoom(code: string, opts: { spectate?: boolean } = {}) {
   const wanted = code.trim().toUpperCase();
   if (room && (room.roomId === wanted || useRoom.getState().snapshot?.code === wanted)) return; // já estou nela
   assertFree(wanted);
-  const options = entryOptions();
+  const options = opts.spectate ? { ...entryOptions(), spectate: true } : entryOptions();
   await connect((c) => c.joinById(wanted, options));
 }
 

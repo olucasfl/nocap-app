@@ -6,6 +6,7 @@ import { Field } from '@/components/Field';
 import { MuteButton } from '@/components/MuteButton';
 import { LoadFailed } from '@/components/LoadFailed';
 import { RoomBanner } from '@/components/RoomBanner';
+import { WatchOffer } from '@/components/WatchOffer';
 import { RoomConflictDialog } from '@/components/RoomConflictDialog';
 import { NicknameDialog } from '@/components/NicknameDialog';
 import { useRoomEntry } from '@/lib/my-room';
@@ -16,6 +17,7 @@ import { useUpdateNeeded } from '@/lib/update-state';
 import { clearLastGame, resumeRoom, showNotice, useMeId, useRoom, type RoomGame, type RoomSnapshot } from '@/lib/rooms';
 import { RoomChatDock } from '@/components/GameChat';
 import { Final } from './room/Final';
+import { SpectatorRoom } from './room/SpectatorRoom';
 import { Lobby } from './room/Lobby';
 import { Play } from './room/Play';
 import { AtravessaRoomPlay } from '@/games/atravessa/AtravessaRoomPlay';
@@ -149,6 +151,7 @@ function Entry({
           {entry.error || message}
         </p>
       )}
+      <WatchOffer error={entry.error || message} code={code || initialCode || ''} busy={entry.busy} onWatch={(c) => void entry.watch(c)} />
       <div className="rm-choices">
         <section className="rm-choice">
           <h2>Criar uma sala</h2>
@@ -317,6 +320,15 @@ function RoomPageInner({ code, game = 'color' }: { code?: string; game?: RoomGam
         </section>
       </Page>
     );
+  }
+
+  // Quem assiste (spec 091, item 12): o Mini Golf mostra a partida de verdade (a câmera segue quem joga); os outros jogos
+  // mostram o que a sala mostra a todos (fase, tempo, placar ao vivo e pessoas), sem nada secreto.
+  if (snapshot?.spectating) {
+    if (snapshot.game === 'golf' && (snapshot.phase === 'show' || snapshot.phase === 'play')) {
+      return withDock(<GolfRoomPlay snapshot={snapshot} />, snapshot);
+    }
+    return withDock(<Page rail={false}><SpectatorRoom snapshot={snapshot} /></Page>, snapshot);
   }
 
   // O Impostor em sala (spec 088) tem tela própria, do lobby ao ranking final.

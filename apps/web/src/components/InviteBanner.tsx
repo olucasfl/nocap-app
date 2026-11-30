@@ -17,6 +17,7 @@ import {
   pickCurrent,
 } from '@/lib/invites';
 import { GameCover } from '@/components/GameCover';
+import { canWatchError } from '@/components/WatchOffer';
 import { relationBadge, type CardRelation } from '@/components/PlayerCard';
 import { fetchFriends } from '@/lib/friends';
 import { useMyRoom, useRoomEntry } from '@/lib/my-room';
@@ -128,9 +129,16 @@ export function InviteBanner() {
         )}
         <div className="invite-actions">
           {dead ? (
-            <button type="button" className="invite-btn" data-sfx="back" onClick={refuse}>
-              Fechar
-            </button>
+            <>
+              {canWatchError(entry.error) && (
+                <button type="button" className="invite-btn" data-sfx="roomJoin" data-testid="invite-watch" disabled={entry.busy} onClick={() => void entry.watch(current.code).then((ok) => ok && gone(current.id))}>
+                  {entry.busy ? 'Entrando...' : 'Assistir'}
+                </button>
+              )}
+              <button type="button" className="invite-btn ghost" data-sfx="back" onClick={refuse}>
+                Fechar
+              </button>
+            </>
           ) : (
             <>
               <button

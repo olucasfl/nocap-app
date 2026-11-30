@@ -167,6 +167,48 @@ describe('interações entre pessoas (spec 091)', () => {
   });
 });
 
+describe('assistir (spec 091, item 12)', () => {
+  it('entra assistindo em qualquer fase sem ocupar vaga, aparece na lista e pode conversar', () => {
+    const c = started(['ana', 'bia']);
+    expect(c.room.currentPhase).toBe('show');
+    c.room.joinSpectator('zeca', 'zeca');
+    expect(c.room.isSpectator('zeca')).toBe(true);
+    expect(c.room.has('zeca')).toBe(false);
+    const snap = c.room.snapshot('zeca') as unknown as { spectators: { id: string }[]; spectating: boolean; members: unknown[] };
+    expect(snap.spectators.map((w) => w.id)).toEqual(['zeca']);
+    expect(snap.spectating).toBe(true);
+    expect(snap.members).toHaveLength(2);
+    expect((c.room.snapshot('ana') as unknown as { spectating: boolean }).spectating).toBe(false);
+    c.clock.advance(2000);
+    expect(c.room.sendChat('zeca', 'olá').text).toBe('olá');
+    expect(c.room.takeNotices()).toContain('zeca está assistindo.');
+  });
+
+  it('a sala cheia continua cheia para jogar, mas aceita quem só assiste; o limite de quem assiste existe', () => {
+    const { room } = setup();
+    for (let i = 0; i < MAX_PLAYERS; i++) room.join(`p${i}`, `p${i}`);
+    expect(() => room.join('extra', 'extra')).toThrow('cheia');
+    room.joinSpectator('extra', 'extra');
+    expect(room.isSpectator('extra')).toBe(true);
+    for (let i = 0; i < 15; i++) room.joinSpectator(`w${i}`, `w${i}`);
+    expect(() => room.joinSpectator('tarde', 'tarde')).toThrow('muita gente');
+  });
+
+  it('quem joga não vira espectador; quem assistia entra para jogar no lobby; o líder pode tirar quem assiste', () => {
+    const { room } = setup();
+    room.join('ana', 'ana');
+    expect(() => room.joinSpectator('ana', 'ana')).toThrow('já está jogando');
+    room.joinSpectator('zeca', 'zeca');
+    room.join('zeca', 'zeca');
+    expect(room.isSpectator('zeca')).toBe(false);
+    expect(room.has('zeca')).toBe(true);
+    room.joinSpectator('vera', 'vera');
+    room.kick('ana', 'vera');
+    expect(room.isSpectator('vera')).toBe(false);
+    expect(() => room.joinSpectator('vera', 'vera')).toThrow('O líder tirou você');
+  });
+});
+
 describe('partida', () => {
   it('show vira pick no tempo certo e o servidor guarda a seed', () => {
     const c = started();
