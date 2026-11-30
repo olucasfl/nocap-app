@@ -413,6 +413,8 @@ interface RoomState {
   invitedEver: string[];
   /** Último erro de regra (ex.: "Falta gente marcar pronto") ou motivo de ter saído. */
   message: string;
+  /** Código estável do último erro de regra (`NEED_PLAYERS`, `NOT_HOST`...); vazio sem erro. */
+  messageCode: string;
   /** De qual jogo era a última sala: ao sair, a pessoa volta para a página dele. */
   lastGame: RoomGame | null;
   chat: ChatMessage[];
@@ -434,6 +436,7 @@ export const useRoom = create<RoomState>(() => ({
   invited: [],
   invitedEver: [],
   message: '',
+  messageCode: '',
   lastGame: null,
   chat: [],
   unread: 0,
@@ -607,7 +610,7 @@ function attach(r: Room) {
   room = r;
   guestNames.clear();
   remember(r.reconnectionToken);
-  set({ status: 'connected', message: '' });
+  set({ status: 'connected', message: '', messageCode: '' });
 
   r.onMessage('snapshot', (s: RoomSnapshot) => {
     for (const m of s.members) if (m.guest) guestNames.add(m.username);
@@ -707,7 +710,8 @@ function attach(r: Room) {
     if (typeof m?.text === 'string') showNotice(m.text);
   });
   r.onMessage('closed', () => finish('A sala foi encerrada pelo líder.'));
-  r.onMessage('error', (m: string) => set({ message: m }));
+  r.onMessage('error', (m: string) => set({ message: m, messageCode: '' }));
+  r.onMessage('errorCode', (c: string) => set({ messageCode: typeof c === 'string' ? c : '' }));
   r.onMessage('invited', (m: { username: string }) => {
     const s = useRoom.getState();
     set({
@@ -886,7 +890,7 @@ function assertFree(code?: string) {
 }
 
 async function connect(open: (c: Awaited<ReturnType<typeof client>>) => Promise<Room>) {
-  set({ status: 'connecting', message: '' });
+  set({ status: 'connecting', message: '', messageCode: '' });
   try {
     const r = await open(await client());
     set({ snapshot: null, lastGame: null });
@@ -1048,7 +1052,7 @@ export function sendRoomQuiet(type: string, payload?: unknown) {
 }
 
 export function sendRoom(type: string, payload?: unknown) {
-  set({ message: '' });
+  set({ message: '', messageCode: '' });
   room?.send(type, payload);
 }
 

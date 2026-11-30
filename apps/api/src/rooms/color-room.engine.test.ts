@@ -446,3 +446,17 @@ describe('modos da sala da Cor', () => {
     expect(() => room.configure('bia', { mode: 'flash' })).toThrow(RoomError);
   });
 });
+
+describe('RoomError codes', () => {
+  it('cada regra tem um código estável, dado ou deduzido da mensagem', async () => {
+    const { RoomError, roomErrorCodeOf } = await import('./color-room.engine');
+    expect(new RoomError('A sala está cheia').code).toBe('ROOM_FULL');
+    expect(new RoomError('A partida já começou').code).toBe('GAME_STARTED');
+    expect(new RoomError('Só o líder escolhe o jogo').code).toBe('NOT_HOST');
+    expect(new RoomError('São precisas 2 pessoas para começar').code).toBe('NEED_PLAYERS');
+    expect(new RoomError('Falta gente marcar "pronto"').code).toBe('NOT_READY');
+    expect(new RoomError('O líder tirou você desta sala').code).toBe('KICKED');
+    expect(new RoomError('texto qualquer', 'INVALID').code).toBe('INVALID');
+    expect(roomErrorCodeOf('algo novo')).toBe('GENERIC');
+  });
+});

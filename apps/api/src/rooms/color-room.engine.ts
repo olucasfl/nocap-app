@@ -67,7 +67,50 @@ export type Phase =
   | 'reveal'
   | 'final';
 
-export class RoomError extends Error {}
+/** Códigos estáveis dos erros de regra da sala: o app decide o que fazer por eles, sem depender do texto (pt-BR, pode mudar). */
+export type RoomErrorCode =
+  | 'NEED_PLAYERS'
+  | 'NOT_READY'
+  | 'NOT_HOST'
+  | 'ROOM_FULL'
+  | 'GAME_STARTED'
+  | 'ROOM_CLOSED'
+  | 'NEED_ACCOUNT'
+  | 'KICKED'
+  | 'NOT_IN_ROOM'
+  | 'SPECTATORS_FULL'
+  | 'OFFLINE_TARGET'
+  | 'INVALID'
+  | 'GENERIC';
+
+const CODE_RULES: [RegExp, RoomErrorCode][] = [
+  [/São precisas|pessoas para começar/i, 'NEED_PLAYERS'],
+  [/marcar "pronto"|marcar pronto/i, 'NOT_READY'],
+  [/Só o líder|Só quem criou|líder escolhe/i, 'NOT_HOST'],
+  [/muita gente assistindo/i, 'SPECTATORS_FULL'],
+  [/está cheia|lotada/i, 'ROOM_FULL'],
+  [/já começou/i, 'GAME_STARTED'],
+  [/encerrada|fechada/i, 'ROOM_CLOSED'],
+  [/precisa de (uma )?conta|Crie uma conta/i, 'NEED_ACCOUNT'],
+  [/tirou você|expuls/i, 'KICKED'],
+  [/não está na sala/i, 'NOT_IN_ROOM'],
+  [/sem conexão/i, 'OFFLINE_TARGET'],
+  [/inválid/i, 'INVALID'],
+];
+
+/** O código de uma mensagem de regra; os erros sem código próprio caem aqui. */
+export function roomErrorCodeOf(message: string): RoomErrorCode {
+  for (const [re, code] of CODE_RULES) if (re.test(message)) return code;
+  return 'GENERIC';
+}
+
+export class RoomError extends Error {
+  readonly code: RoomErrorCode;
+  constructor(message: string, code?: RoomErrorCode) {
+    super(message);
+    this.code = code ?? roomErrorCodeOf(message);
+  }
+}
 
 /** Quanto dura a contagem de volta depois de despausar. */
 export const PAUSE_COUNTDOWN_MS = 3000;

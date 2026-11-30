@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { Room, ServerError, matchMaker, type Client } from 'colyseus';
 import type { Auth } from '../auth/auth';
-import { ColorRoomEngine, MAX_PLAYERS, RoomError, SPECTATORS_MAX } from './color-room.engine';
+import { ColorRoomEngine, MAX_PLAYERS, RoomError, SPECTATORS_MAX, roomErrorCodeOf, type RoomErrorCode } from './color-room.engine';
 import { TimeRoomEngine } from './time-room.engine';
 import { ImpostorSalaEngine } from './impostor/impostor-sala.engine';
 import { EcoRoomEngine } from './eco-room.engine';
@@ -186,7 +186,7 @@ export class ColorRoom extends Room {
     this.onMessage('close', (c) => {
       const id = (c.userData as AuthData | undefined)?.id;
       if (!id) return;
-      if (!this.engine.isHost(id)) return c.send('error', 'Só o líder pode encerrar a sala');
+      if (!this.engine.isHost(id)) return this.fail(c, 'Só o líder pode encerrar a sala', 'NOT_HOST');
       this.broadcast('closed');
       // todo mundo sai com o código "encerrada" (4003): ninguém tenta voltar para uma sala que deixou de existir, nem quem
       // estava com a conexão caída esperando para reconectar
@@ -211,7 +211,7 @@ export class ColorRoom extends Room {
       try {
         this.broadcast('chat', this.engine.sendChat(id, typeof m?.text === 'string' ? m.text : ''));
       } catch (e) {
-        if (e instanceof RoomError) c.send('error', e.message);
+        if (e instanceof RoomError) this.fail(c, e);
         else throw e;
       }
     });
@@ -388,6 +388,13 @@ export class ColorRoom extends Room {
   }
 
   /** Todo mundo que ficou vê quem saiu (na conversa e num aviso rápido na tela). */
+  /** Erro de regra para um jogador: o texto (pt-BR) e o código estável (`RoomErrorCode`). */
+  private fail(c: Client, what: string | RoomError, code?: RoomErrorCode) {
+    const message = typeof what === 'string' ? what : what.message;
+    c.send('error', message);
+    c.send('errorCode', typeof what === 'string' ? (code ?? roomErrorCodeOf(message)) : what.code);
+  }
+
   private announceLeft(name: string) {
     if (this.clients.length === 0) return;
     const text = `${name} saiu da sala.`;
@@ -484,7 +491,7 @@ export class ColorRoom extends Room {
       run(id);
       this.publish();
     } catch (e) {
-      if (e instanceof RoomError) client.send('error', e.message);
+      if (e instanceof RoomError) this.fail(client, e);
       else throw e;
     }
   }
@@ -513,7 +520,7 @@ export class ColorRoom extends Room {
       }
       client.send('invitedMany', { results });
     } catch (e) {
-      client.send('error', e instanceof Error ? e.message : 'Não foi possível convidar');
+      this.fail(client, e instanceof RoomError ? e : e instanceof Error ? e.message : 'Não foi possível convidar');
     }
   }
 
@@ -532,7 +539,7 @@ export class ColorRoom extends Room {
       this.engine.unbanByName(sent.username);
       client.send('invited', { username: sent.username });
     } catch (e) {
-      client.send('error', e instanceof Error ? e.message : 'Não foi possível convidar');
+      this.fail(client, e instanceof RoomError ? e : e instanceof Error ? e.message : 'Não foi possível convidar');
     }
   }
 
@@ -965,9 +972,8 @@ export class BolaRoom extends ColorRoom {
         ?.send('bswitch', sw);
     }
     for (const n of out.notices) {
-      this.clients
-        .find((x) => (x.userData as AuthData | undefined)?.id === n.to)
-        ?.send('error', n.message);
+      const to = this.clients.find((x) => (x.userData as AuthData | undefined)?.id === n.to);
+      if (to) this.fail(to, n.message);
     }
   }
 }
@@ -1083,7 +1089,7 @@ export class FoxShotRoom extends ColorRoom {
         engine().endMatch(id);
         this.publish();
       } catch (e) {
-        c.send('error', e instanceof RoomError ? e.message : 'Não deu para encerrar');
+        this.fail(c, e instanceof RoomError ? e : 'Não deu para encerrar');
       }
     });
     this.onMessage('fsp2p', (c, m: { ok?: unknown }) => {
@@ -1108,7 +1114,7 @@ export class FoxShotRoom extends ColorRoom {
         engine().setTeam(by, typeof m?.id === 'string' ? m.id : by, Number(m?.team));
         this.publish();
       } catch (e) {
-        c.send('error', e instanceof RoomError ? e.message : 'Não deu para trocar de time');
+        this.fail(c, e instanceof RoomError ? e : 'Não deu para trocar de time');
       }
     });
     this.onMessage('fsplay', (c) => {
@@ -1118,7 +1124,7 @@ export class FoxShotRoom extends ColorRoom {
         engine().joinPlay(id);
         this.publish();
       } catch (e) {
-        c.send('error', e instanceof RoomError ? e.message : 'Não deu para entrar na partida');
+        this.fail(c, e instanceof RoomError ? e : 'Não deu para entrar na partida');
       }
     });
   }
