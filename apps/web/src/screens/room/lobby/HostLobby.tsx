@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { WhyDialog } from '@/components/WhyDialog';
+import { startBlockers } from '@/lib/social';
 import { closeRoom, leaveRoom, sendRoom, type RoomSnapshot } from '@/lib/rooms';
 import { InvitePanel } from './InvitePanel';
 import { LobbyShell, startHint } from './LobbyShell';
@@ -10,6 +12,7 @@ import { MIN_PLAYERS } from './rules';
 /** A tela do líder: edita as regras, convida, expulsa e começa a partida. */
 export function HostLobby({ snapshot, me }: { snapshot: RoomSnapshot; me: string | undefined }) {
   const [closing, setClosing] = useState(false);
+  const [why, setWhy] = useState(false);
   const others = snapshot.members.filter((m) => m.connected && !m.isHost);
   const connected = snapshot.members.filter((m) => m.connected).length;
   const needed = MIN_PLAYERS[snapshot.game];
@@ -26,7 +29,7 @@ export function HostLobby({ snapshot, me }: { snapshot: RoomSnapshot; me: string
       )}
       rules={<RulesEditor snapshot={snapshot} />}
       invite={<InvitePanel snapshot={snapshot} />}
-      footer={
+      footer={(go) => (
         <>
           <div className="lb3-leave">
             <button type="button" className="lb-textbtn" data-sfx="back" onClick={leaveRoom}>
@@ -45,14 +48,26 @@ export function HostLobby({ snapshot, me }: { snapshot: RoomSnapshot; me: string
             type="button"
             className="btn alt lb3-main"
             data-sfx="start"
-            disabled={!canStart}
-            onClick={() => sendRoom('start')}
+            aria-disabled={!canStart}
+            data-blocked={!canStart || undefined}
+            onClick={() => (canStart ? sendRoom('start') : setWhy(true))}
           >
             Começar
           </button>
           <p className={`mono lb3-why${canStart ? ' ok' : ''}`}>
             {rematch ? 'Todo mundo topou jogar de novo. Ajuste as regras, se quiser.' : hint.text}
           </p>
+          <WhyDialog
+            open={why}
+            title="Por que não posso começar?"
+            reasons={startBlockers(snapshot)}
+            onClose={() => setWhy(false)}
+            onFix={(fix) => {
+              setWhy(false);
+              if (fix === 'invite') go.invite();
+              if (fix === 'games') go.games();
+            }}
+          />
           <ConfirmDialog
             open={closing}
             title="Encerrar a sala?"
@@ -66,7 +81,7 @@ export function HostLobby({ snapshot, me }: { snapshot: RoomSnapshot; me: string
             onCancel={() => setClosing(false)}
           />
         </>
-      }
+      )}
     />
   );
 }

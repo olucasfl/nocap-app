@@ -18,7 +18,7 @@ Medido no código (30/11/2026):
 1. **Um jeito só** de ver e agir sobre uma pessoa, em qualquer tela: lista única (`PeopleList`) e cartão único (`PlayerCard`).
 2. **Todo bloqueio explica o porquê e o que fazer** ("Por que não posso?").
 3. Amigos e convites de um toque, inclusive em grupo, a partir da Home.
-4. Líder com ferramentas completas (expulsar, passar a liderança) e todo mundo com controle sobre convivência (silenciar, bloquear, denunciar).
+4. Líder com ferramentas completas (expulsar, passar a liderança) e todo mundo com controle sobre convivência (silenciar, bloquear).
 5. Tudo seguindo `docs/MOBILE-GUIDE.md` (retrato e paisagem, áreas seguras, alvos de 44 px) e os tokens Pop Brutal; sem emoji.
 
 ## 3. Itens
@@ -57,7 +57,7 @@ Numeração da lista do Lucas. **Pedidos diretos:** P1 a P4.
 Folha única (celular: sobe de baixo; PC: janela ao lado) aberta ao tocar em qualquer pessoa em qualquer tela: sala, ranking, final, chat, amigos.
 
 - Topo: avatar, nome, @usuário, status ("online · jogando Mini Golf", "visto há 2 h"), selo de amizade.
-- Ações (só as que fazem sentido): **Ver perfil**, **Pedir amizade / Remover amigo**, **Convidar para minha sala**, **Entrar na sala dele** (se estiver numa sala aberta), **Silenciar**, **Denunciar**, e para o líder **Expulsar** e **Passar a liderança**.
+- Ações (só as que fazem sentido): **Ver perfil**, **Pedir amizade / Remover amigo**, **Convidar para minha sala**, **Entrar na sala dele** (se estiver numa sala aberta), **Silenciar**, **Bloquear**, e para o líder **Expulsar** e **Passar a liderança**.
 - Cada ação indisponível aparece apagada e, ao tocar, explica o motivo (item 25).
 
 ### 6. Perfil redesenhado
@@ -80,10 +80,20 @@ Segue a spec 090 sem mudanças (perfil de amigo e meu perfil, capas dos jogos no
 - No fim da partida, um botão único cria a próxima sala e já leva todos os presentes (a revanche de hoje é por jogo e perde gente). Servidor: o líder pede `rematch-room`; a sala nova nasce com o mesmo jogo e regras, e cada pessoa recebe um convite com entrada automática (um toque em "Vamos").
 - Quem não quer ir toca em "Agora não" e fica sem a sala.
 
-### 12. Entrar assistindo
+### 12. Assistir (todos os jogos online)
 
-- Sala cheia ou em andamento mostra "Assistir" ao lado de "Entrar". Espectador não ocupa vaga, não aparece no placar, vê a partida (nos jogos com tela de espectador) e pode usar o chat da sala.
-- Fase 1: Mini Golf, Fut Fox, Ping Fox!, Fox GP e Impostor (só ranking). Os demais mostram o motivo ("este jogo ainda não tem tela de espectador").
+Decisão do Lucas (30/11/2026): **todos os jogos online** podem ser assistidos, inclusive Mesmíssima, Já Deu?, Ecooo, Impostor e os de palavras: a pessoa espera e **vê o que os outros estão fazendo nas telas**, feito do jeito certo, não só um placar.
+
+- **Como entra:** sala cheia ou em partida mostra "Assistir" ao lado de "Entrar" (e no cartão da pessoa, "Assistir a sala dele"). Espectador não ocupa vaga, não pontua, não aparece como jogador na lista (aparece numa linha "N assistindo") e pode usar o chat. Se a sala está no lobby e tem vaga, entra como jogador, como hoje.
+- **Servidor:** novo papel `spectator` no motor base (`ColorRoomEngine`): entra por `joinAs: 'spectator'`, não conta em `maxPlayers` (limite próprio de 16 espectadores), recebe o mesmo instantâneo e os mesmos quadros da sala, **sem dados secretos** (papel do Impostor, palavra da vez da Mímica, cor ainda não revelada, mão de cada um nos jogos de palavras e cores: o instantâneo para espectador é montado por `snapshot(viewerId)` com `viewer = spectator`, que já filtra por pessoa) e **sem enviar nada** (todas as mensagens de jogo de espectador são ignoradas). Quem assiste vira jogador só no próximo lobby (botão "Entrar na próxima").
+- **O que cada jogo mostra** (uma tela `SpectateView` por jogo, na mesma linguagem visual dele):
+  - Corrida e ação em tempo real (Fox GP, Fut Fox, Ping Fox!, Atravessa!, Desmorona!, Counter Fox, Mini Golf): a cena do jogo em tempo real, seguindo quem está na frente ou a escolha do espectador (jogador anterior/próximo, como o Mini Golf já faz depois que a pessoa termina), com o placar ao vivo.
+  - Cor, Tempo, Ecooo (rodadas): a tela da rodada em andamento (a cor ou o desafio) com quem já respondeu e, na revelação, as respostas de todos; o espectador não vê a resposta de ninguém antes do fim da rodada.
+  - Palavras (Classic, Connect, Bee em sala): o andamento de cada pessoa (letras acertadas, grupos achados, pontos), sem revelar a palavra do dia antes do fim.
+  - Social Table Games (Impostor e Mímica em sala): a mesma tela pública dos jogadores (fase, ordem de fala, quem já votou, placar, resultado), **sem** papéis nem palavras secretas; na Mímica, quem faz a mímica aparece e a palavra só na revelação.
+  - Mesmíssima, Já Deu? e demais jogos de mesa em sala: a rodada e as respostas reveladas, no ritmo dos jogadores.
+- **Etapas:** 12a) papel de espectador e instantâneo filtrado no servidor, com teste por jogo de que nada secreto vaza; 12b) botão "Assistir" e a faixa "assistindo"; 12c) uma `SpectateView` por jogo, na ordem: Mini Golf (já tem câmera), Fut Fox, Ping Fox!, Fox GP, Atravessa!, Desmorona!, Counter Fox, depois os de rodada (Cor, Tempo, Ecooo), palavras, Impostor, Mímica, Mesmíssima e Já Deu?. Cada jogo só ganha o botão quando a sua tela de espectador estiver pronta e testada; os que ainda não tiverem mostram o motivo ("a tela de espectador deste jogo ainda vai chegar").
+- **Testes:** motor por jogo (espectador entra sem ocupar vaga, não vê segredo, não age, vira jogador no lobby seguinte) e e2e com duas janelas (uma jogando e uma assistindo) nos jogos já prontos.
 
 ### 13. Banner "Você tem uma sala em andamento"
 
@@ -93,11 +103,12 @@ Segue a spec 090 sem mudanças (perfil de amigo e meu perfil, capas dos jogos no
 
 - Cartão da pessoa (líder): **Passar a liderança** com confirmação. Se o líder sai ou cai por mais de 30 s, a liderança passa sozinha para a pessoa que entrou primeiro, com aviso na sala. Servidor: `transferHost` no motor base e testes.
 
-### 15. Silenciar, bloquear e denunciar
+### 15. Silenciar e bloquear
+
+Decisão do Lucas: **sem denúncia.**
 
 - **Silenciar (na sala):** só para mim, some o chat da pessoa até eu sair da sala.
 - **Bloquear (conta):** a pessoa não manda convite nem pedido de amizade, e some do chat para mim; lista em Amigos > Bloqueados com "Desbloquear". Tabela aditiva `user_block` (`user_id`, `blocked_id`, `created_at`).
-- **Denunciar:** motivos prontos (ofensa, spam, nome impróprio, outro) e a última mensagem anexada; tabela `user_report`. Sem painel de moderação nesta spec (os registros ficam para o Lucas ler).
 - **Banco: só com "sim" do Lucas.**
 
 ### 18. Chat melhor (sem mensagens rápidas)
@@ -141,19 +152,22 @@ Um catálogo de motivos que o servidor e o app compartilham, cada um com **texto
 Todas dependem de um "sim" do Lucas, e cada migração é um arquivo novo em `apps/api/drizzle/`, aplicado por ele (`pnpm db:migrate`):
 
 - `user_profile` (spec 090).
-- `user_block` e `user_report` (item 15).
+- `user_block` (item 15).
 - `recent_player` (item 7), só se `matches` não bastar.
 
 Nada do que é feito em memória (lista de expulsos, silenciados, menções, digitando, convites) precisa de banco.
 
 ## 5. Fases (cada uma termina com testes, mobile-audit, docs e commit)
 
+**Andamento (30/11/2026):** fase 1 começou. Feito: catálogo de motivos e "Por que não posso começar?" no lobby do líder (`lib/social.ts`, `WhyDialog`), cartão de jogador e selo de amizade na lista da sala comum (`PlayerCard`), fim do botão de chat flutuante no lobby, teste de duas janelas (`e2e/social-room.spec.ts`). Falta da fase 1: `PeopleList` único (Counter Fox e Impostor), motivos nos demais lobbies e `RoomError.code` no servidor.
+
 1. **Fundação (25, 24, 5):** `reasons.ts` e `RoomError.code`; popup, toast e botão apagado padrão; `PeopleList` e `PlayerCard` ligados à sala comum (substituem `MembersPanel`); selo de amizade (P4).
 2. **Sala (P1, 14, 19):** expulsar padronizado em todos os jogos (inclusive em partida), passar a liderança, avisos de entrada/saída; Counter Fox e Impostor passam a usar a lista e o cartão únicos.
 3. **Chat (P2, 18):** fim do `RoomChatDock` solto, botão na barra de cada jogo, menção, digitando, não lidas por aba.
 4. **Home e convites (P3, 9, 13):** amigos online clicáveis, seleção em grupo, `invites/batch`, popup de convite, banner de sala em andamento.
-5. **Pós-partida (10, 7, 12):** jogar de novo com os mesmos, "Jogaram com você", assistir.
-6. **Convivência (15):** silenciar, bloquear, denunciar (depende do "sim" do banco).
+5. **Pós-partida (10, 7):** jogar de novo com os mesmos, "Jogaram com você".
+5b. **Assistir (12), em etapas:** papel de espectador no servidor e uma tela de espectador por jogo, na ordem do item 12 (todos os jogos online).
+6. **Convivência (15):** silenciar e bloquear (depende do "sim" do banco).
 7. **Perfil (6):** spec 090, com "Entrar na sala dele" e o cartão (depende do "sim" do banco).
 
 Cada fase pode ir para a `main` sozinha (só com o pedido do Lucas). As fases 6 e 7 só vão para a `main` depois da migração aplicada.
@@ -167,13 +181,12 @@ Cada fase pode ir para a `main` sozinha (só com o pedido do Lucas). As fases 6 
 ## 7. Riscos e decisões
 
 - Trocar `MembersPanel`, a lista do Counter Fox e a do Impostor mexe em telas muito usadas: a troca é feita jogo a jogo, com os testes de tela existentes passando antes de seguir.
-- "Assistir" exige tela de espectador por jogo: por isso a fase 5 cobre só os jogos que já têm cena e explica nos demais.
-- Denúncias guardam texto de pessoas: ficam só para o Lucas ler e não aparecem na API pública.
+- "Assistir" em todos os jogos é a maior parte do trabalho: cada jogo precisa de uma tela de espectador e de um instantâneo sem segredos. Por isso vai em etapas por jogo, e cada jogo só ganha o botão quando a sua tela estiver pronta e testada (nunca um espectador vendo papel ou palavra secreta).
 - Os convites atuais valem para qualquer pessoa com conta; bloquear (15) muda isso (convite de bloqueado é recusado em silêncio, sem avisar a pessoa bloqueada).
 - Itens de banco só andam com o "sim" explícito do Lucas.
 
-## 8. Perguntas em aberto
+## 8. Decisões do Lucas (30/11/2026)
 
-1. **Fut Fox e times:** na `PeopleList`, o time continua sendo escolhido na própria lista (slot) ou prefere um painel à parte?
-2. **Assistir:** tudo bem a primeira versão cobrir só 5 jogos?
-3. **Denúncia:** basta guardar para você ler, ou quer um aviso (por exemplo, no seu e-mail) a cada denúncia?
+1. **Fut Fox e times:** o time continua sendo escolhido na própria lista de pessoas (slot da `PeopleList`).
+2. **Assistir:** todos os jogos online, inclusive Mesmíssima e os de mesa; o espectador espera e vê o que as pessoas estão fazendo nas telas (item 12).
+3. **Denúncia:** não existe; fica só silenciar e bloquear (item 15).

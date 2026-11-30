@@ -2036,3 +2036,25 @@
     padding-right: max(12px, var(--sa-right, 0px));
   }
 }
+
+/* A pessoa inteira é o botão que abre o cartão (spec 091); o selo de amizade fica visível sob o nome */
+.lb3-hit {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  cursor: pointer;
+}
+.lb3-hit:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.lb3-rel {
+  margin-top: 2px;
+  font-size: 10px;
+}
+.lb3-main[aria-disabled='true'] {
+  opacity: 0.55;
+  filter: grayscale(0.35);
+}

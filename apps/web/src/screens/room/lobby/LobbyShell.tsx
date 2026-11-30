@@ -59,7 +59,8 @@ export function LobbyShell({
   members: (goInvite: () => void) => ReactNode;
   rules: ReactNode;
   invite: ReactNode;
-  footer: ReactNode;
+  /** A barra de baixo; recebe atalhos para trocar de aba (o aviso "por que não posso" leva a Convidar ou Jogos). */
+  footer: ReactNode | ((go: { invite: () => void; games: () => void }) => ReactNode);
 }) {
   const message = useRoom((s) => s.message);
   const [tabRaw, setTabState] = useState<LobbyTab>(() => {
@@ -206,7 +207,7 @@ export function LobbyShell({
         </p>
       )}
 
-      <div className="lb3-foot">{footer}</div>
+      <div className="lb3-foot">{typeof footer === 'function' ? footer({ invite: () => setTab('invite'), games: () => setTab('games') }) : footer}</div>
     </section>
   );
   // a moldura temática (cenário, símbolo, fontes) é só dos jogos do Fox Cap!; Já Deu, Blocks, Mesmíssima, Echo etc. mantêm a sala deles

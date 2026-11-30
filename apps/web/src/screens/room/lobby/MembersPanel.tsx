@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { ATR_ROOM_COLORS } from '@nocap/games';
 import { GpRoomCars } from '@/games/foxgp/GpLobbyGarage';
 import { GolfLobbyBall } from '@/games/minigolf/GolfLobbyBall';
-import { acceptRequest, fetchFriends, sendRequest, type RelationState } from '@/lib/friends';
+import { fetchFriends, type RelationState } from '@/lib/friends';
+import { PlayerCard, relationBadge, type CardRelation } from '@/components/PlayerCard';
 import { Check, Crown } from '@/components/icons';
 import { FoxAvatar } from '@/components/HubArt';
 import { useAuth } from '@/lib/auth';
@@ -33,83 +34,6 @@ const FALLBACK_FUR = [
   '#e5303a',
 ];
 
-/** Opções de uma pessoa (menu "..."): pedir amizade e, para o líder, expulsar. Só aparece quando há o que fazer. */
-function PlayerMenu({
-  m,
-  relation,
-  canKick,
-}: {
-  m: RoomMember;
-  relation: RelationState;
-  canKick: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const [sure, setSure] = useState(false);
-  const queryClient = useQueryClient();
-  const friend = useMutation({
-    mutationFn: () =>
-      relation === 'incoming' ? acceptRequest(m.username) : sendRequest(m.username),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['friends'] });
-      void queryClient.invalidateQueries({ queryKey: ['ranking'] });
-      setOpen(false);
-    },
-  });
-  const canFriend = relation === 'none' || relation === 'incoming';
-  if (!canFriend && !canKick) return null;
-  return (
-    <div className="lb3-menu">
-      <button
-        type="button"
-        className="lb3-more"
-        aria-label={`Opções de ${m.username}`}
-        aria-expanded={open}
-        data-sfx="tab"
-        onClick={() => {
-          setOpen((o) => !o);
-          setSure(false);
-        }}
-      >
-        <span aria-hidden="true">•••</span>
-      </button>
-      {open && (
-        <div className="lb3-pop" role="menu">
-          {canFriend && (
-            <button
-              type="button"
-              role="menuitem"
-              disabled={friend.isPending}
-              onClick={() => friend.mutate()}
-            >
-              {relation === 'incoming' ? 'Aceitar amizade' : 'Pedir amizade'}
-            </button>
-          )}
-          {canKick &&
-            (sure ? (
-              <button
-                type="button"
-                role="menuitem"
-                className="danger"
-                onClick={() => sendRoom('kick', { id: m.id })}
-              >
-                Confirmar: expulsar
-              </button>
-            ) : (
-              <button
-                type="button"
-                role="menuitem"
-                className="danger"
-                onClick={() => setSure(true)}
-              >
-                Expulsar da sala
-              </button>
-            ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** Uma vaga ocupada: a raposa, o nome e UM estado (líder, pronto ou esperando). */
 function PlayerTile({
   m,
@@ -127,11 +51,16 @@ function PlayerTile({
   const isMe = m.id === me;
   const viewerIsGuest = useAuth((s) => s.user === null);
   const relation = useRelation(m.username, isMe || !!m.guest || viewerIsGuest);
+  const [card, setCard] = useState(false);
+  // visitante (sem conta) ou quem vê sem conta: sem ação de amizade; o selo mostra "Visitante" só para quem é visitante
+  const rel: CardRelation = m.guest ? 'guest' : relation === 'me' ? 'none' : relation;
+  const badge = isMe ? null : relationBadge(rel);
+  const furColor = fur ?? FALLBACK_FUR[index % FALLBACK_FUR.length]!;
   const state = !m.connected ? 'off' : m.isHost ? 'host' : m.ready ? 'ready' : 'wait';
   return (
     <li className={`lb3-tile ${state}${isMe ? ' me' : ''}`}>
       <div className="lb3-fox">
-        <FoxAvatar fur={fur ?? FALLBACK_FUR[index % FALLBACK_FUR.length]!} />
+        <FoxAvatar fur={furColor} />
         {state === 'ready' && (
           <span className="lb3-badge ok" aria-hidden="true">
             <Check size={14} />
@@ -154,8 +83,26 @@ function PlayerTile({
               : 'Esperando'}
         {isMe && ' · você'}
       </span>
+      {badge && (
+        <span className={`lb3-rel ${badge.tone}`} data-testid="tile-rel">
+          {badge.text}
+        </span>
+      )}
       {!isMe && (
-        <PlayerMenu m={m} relation={relation === 'me' ? 'friends' : relation} canKick={canKick} />
+        <button type="button" className="lb3-hit" aria-label={`Abrir o cartão de ${m.guest ? m.username : at(m.username)}`} data-sfx="tab" data-testid="tile-open" onClick={() => setCard(true)} />
+      )}
+      {card && (
+        <PlayerCard
+          m={m}
+          relation={rel}
+          fur={furColor}
+          canKick={canKick}
+          onKick={() => {
+            sendRoom('kick', { id: m.id });
+            setCard(false);
+          }}
+          onClose={() => setCard(false)}
+        />
       )}
     </li>
   );

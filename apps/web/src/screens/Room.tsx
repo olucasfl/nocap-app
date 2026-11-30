@@ -410,7 +410,8 @@ function RoomPageInner({ code, game = 'color' }: { code?: string; game?: RoomGam
           'big',
         ].includes(snapshot.phase) && <Play snapshot={snapshot} />}
       {snapshot?.phase === 'final' && <Final snapshot={snapshot} />}
-      {snapshot && <RoomChatDock snapshot={snapshot} />}
+      {/* no lobby o chat é a aba Chat; o botão flutuante só existe durante a partida (spec 091, P2) */}
+      {snapshot && snapshot.phase !== 'lobby' && <RoomChatDock snapshot={snapshot} />}
     </Page>
   );
 }

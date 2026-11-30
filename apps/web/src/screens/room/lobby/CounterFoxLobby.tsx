@@ -195,9 +195,6 @@ export function CounterFoxLobby({ snapshot }: { snapshot: RoomSnapshot }) {
     return { out, cnt };
   })();
   const teamOfMember = (id: string, _i: number): 0 | 1 => teamMap.out.get(id) ?? 0;
-  /** Cada time tem no máximo 5: os bots só completam o que sobra do lado de cada um. */
-  const capCt = Math.max(0, 5 - teamMap.cnt[0]);
-  const capTr = Math.max(0, 5 - teamMap.cnt[1]);
   /** Quem escolheu espectar no modo Bomba (assiste, não joga). */
   const specs = snapshot.members.filter((m) => bomb && teams[m.id] === 2);
   const humans = snapshot.members.length - specs.length;
