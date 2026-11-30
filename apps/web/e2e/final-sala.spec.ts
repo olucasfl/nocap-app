@@ -41,6 +41,13 @@ for (const size of [
     await expect(page.getByTestId('final-podium')).toBeVisible();
     await expect(page.getByRole('button', { name: /jogar de novo/i })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // visitante: o convite para criar conta é um popup (uma vez), sem texto de ranking nem de histórico
+    await expect(page.getByTestId('guest-popup')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByTestId('guest-popup')).not.toContainText(/ranking|histórico/i);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `test-results/final-sala-popup-${size.name}.png` });
+    await page.getByRole('button', { name: 'Agora não' }).click();
+    await expect(page.getByTestId('guest-popup')).toHaveCount(0);
     await page.screenshot({ path: `test-results/final-sala-${size.name}.png` });
     await host.leave();
   });

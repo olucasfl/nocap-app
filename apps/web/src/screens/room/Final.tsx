@@ -1,4 +1,4 @@
-import { GuestNotice } from '@/components/GuestNotice';
+import { RoomGuestPopup } from '@/components/final/RoomGuestPopup';
 import { useIsGuest } from '@/lib/auth';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -120,8 +120,6 @@ export function Final({ snapshot }: { snapshot: RoomSnapshot }) {
           {myRow && myRow.placement > 1 && (
             <p className="rmf-me mono">Você ficou em {myRow.placement}º lugar</p>
           )}
-          {guest && <GuestNotice />}
-          <p className="mono rmf-hint">Partida de sala: não entra no ranking.</p>
         </div>
 
         <div className="rmf-side">
@@ -189,6 +187,7 @@ export function Final({ snapshot }: { snapshot: RoomSnapshot }) {
           </div>
         </div>
       </div>
+      {guest && <RoomGuestPopup theme={themeVars(snapshot.game)} />}
     </section>
   );
 }

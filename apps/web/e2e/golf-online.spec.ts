@@ -28,6 +28,8 @@ test('duas janelas: sala, tacada replicada, placar e pódio', async ({ browser }
     return p;
   };
   const A = await mk();
+  A.on('console', (m) => { if (m.type() === 'error' || /gshot|erro/i.test(m.text())) console.log('A:', m.text()); });
+  A.on('pageerror', (e) => console.log('A pageerror:', e.message));
   await A.goto('/minigolf');
   await A.getByRole('button', { name: 'Agora não' }).click({ timeout: 8000 }).catch(() => undefined);
   await A.getByTestId('mg-online').click();
@@ -57,6 +59,8 @@ test('duas janelas: sala, tacada replicada, placar e pódio', async ({ browser }
   await expect(A.getByTestId('golf-time')).toBeVisible({ timeout: 20_000 });
   await expect(B.getByTestId('golf-time')).toBeVisible({ timeout: 20_000 });
 
+  // a câmera ainda está chegando na bola parada: espera assentar para o clique cair em cima dela
+  await A.waitForTimeout(1800);
   // a Ana taca (arrastando para trás): as tacadas dela sobem no placar e a Bia vê
   const cv = A.locator('canvas').first();
   const box = (await cv.boundingBox())!;
