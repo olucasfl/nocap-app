@@ -5,6 +5,9 @@ import {
   gpSchema,
   keepBlocksRun,
   mergeGolf,
+  mergeProfile,
+  PrefsController,
+  profileSchema,
   mergeGp,
   mergeNh,
   nhSchema,
@@ -142,5 +145,55 @@ describe('Night Hunt na conta (spec 083)', () => {
   });
   it('gravar as preferências não apaga o save do Night Hunt', () => {
     expect(keepBlocksRun({ nh: ok }, { mute: true }).nh).toEqual(ok);
+  });
+});
+
+
+describe('perfil na conta (spec 090)', () => {
+  it('aceita o que a tela manda e recusa o que passa do limite', () => {
+    expect(profileSchema.safeParse({ bio: '  oi!  ', avatarColor: 3, favoriteGame: 'minigolf', showOnline: false }).success).toBe(true);
+    expect(profileSchema.safeParse({}).success).toBe(true);
+    expect(profileSchema.safeParse({ bio: 'x'.repeat(141) }).success).toBe(false);
+    expect(profileSchema.safeParse({ avatarColor: 12 }).success).toBe(false);
+    expect(profileSchema.safeParse({ favoriteGame: 'Mini Golf!' }).success).toBe(false);
+    expect(profileSchema.safeParse({ outro: 1 }).success).toBe(false);
+    // a frase vem aparada
+    expect(profileSchema.parse({ bio: '  oi!  ' }).bio).toBe('oi!');
+  });
+  it('mergeProfile guarda o que veio, mantém o resto e apaga com null ou vazio', () => {
+    const old = { bio: 'antiga', avatarColor: 2, favoriteGame: 'foxgp', showRecords: false };
+    expect(mergeProfile(old, { bio: 'nova' })).toEqual({ bio: 'nova', avatarColor: 2, favoriteGame: 'foxgp', showRecords: false });
+    expect(mergeProfile(old, { avatarColor: null, favoriteGame: null, bio: '' })).toEqual({ showRecords: false });
+    expect(mergeProfile(undefined, { showOnline: false })).toEqual({ showOnline: false });
+  });
+  it('gravar as preferências não apaga o perfil', () => {
+    const out = keepBlocksRun({ profile: { bio: 'oi' } }, { mute: true });
+    expect(out).toEqual({ mute: true, profile: { bio: 'oi' } });
+  });
+  it('o controlador lê e grava o perfil na linha de preferências da conta', async () => {
+    let row: { data: unknown } | undefined = { data: { mute: true, golf: { best: { '1': 3 } } } };
+    const writes: unknown[] = [];
+    const db = {
+      select: () => ({ from: () => ({ where: async () => (row ? [row] : []) }) }),
+      insert: () => ({
+        values: (v: { data: unknown }) => ({
+          onConflictDoUpdate: async (c: { set: { data: unknown } }) => {
+            row = { data: c.set.data ?? v.data };
+            writes.push(row.data);
+          },
+        }),
+      }),
+    };
+    const c = new PrefsController(db as never);
+    const req = { user: { id: 'u1' } } as never;
+    expect(await c.loadProfile(req)).toEqual({ profile: {} });
+    const saved = await c.saveProfile(req, { bio: 'Rei do minigolf', avatarColor: 4, favoriteGame: 'minigolf' });
+    expect(saved.profile).toEqual({ bio: 'Rei do minigolf', avatarColor: 4, favoriteGame: 'minigolf' });
+    // o resto da linha (opções e o Mini Golf) continua onde estava
+    expect(writes[0]).toMatchObject({ mute: true, golf: { best: { '1': 3 } }, profile: { bio: 'Rei do minigolf' } });
+    expect(await c.loadProfile(req)).toEqual({ profile: { bio: 'Rei do minigolf', avatarColor: 4, favoriteGame: 'minigolf' } });
+    // salvar de novo mescla e `null` apaga
+    const again = await c.saveProfile(req, { favoriteGame: null, showRecords: false });
+    expect(again.profile).toEqual({ bio: 'Rei do minigolf', avatarColor: 4, showRecords: false });
   });
 });

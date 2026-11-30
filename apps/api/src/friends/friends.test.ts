@@ -154,3 +154,30 @@ describe('escapeLike', () => {
     expect(escapeLike('a_b%c\\d')).toBe('a\\_b\\%c\\\\d');
   });
 });
+
+
+describe('perfil de amigo com privacidade (spec 090)', () => {
+  const base = { findUserByUsername: async () => null };
+  it('devolve frase, cor, favorito e desde quando; sem perfil escrito usa os padrões', async () => {
+    const svc = new FriendsService({
+      ...base,
+      profileRow: async (id: string) => (id === 'u-bia' ? { profile: { bio: ' oi ', avatarColor: 5, favoriteGame: 'golf' }, createdAt: new Date('2026-03-10T00:00:00Z') } : { profile: null, createdAt: null }),
+    } as unknown as FriendsRepository);
+    const bia = await svc.friendView('u-bia', { stats: 1 });
+    expect(bia.profile).toEqual({ bio: 'oi', avatarColor: 5, favoriteGame: 'golf', memberSince: '2026-03-10T00:00:00.000Z' });
+    expect(bia.stats).toEqual({ stats: 1 });
+    const caio = await svc.friendView('u-caio', { stats: 2 });
+    expect(caio.profile).toEqual({ bio: '', avatarColor: null, favoriteGame: null, memberSince: null });
+  });
+  it('quem escondeu os recordes e o online não os entrega ao amigo', async () => {
+    const svc = new FriendsService({
+      ...base,
+      profileRow: async () => ({ profile: { showRecords: false, showOnline: false }, createdAt: null }),
+    } as unknown as FriendsRepository);
+    const v = await svc.friendView('u-bia', { secret: true });
+    expect(v.stats).toBeNull();
+    expect(v.recordsHidden).toBe(true);
+    expect(v.online).toBe(false);
+    expect(v.lastSeenAt).toBeNull();
+  });
+});
