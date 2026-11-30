@@ -1,0 +1,190 @@
+/* Chamar amigos para uma sala (spec 091, P3): folha de baixo no celular, janela no PC */
+.fc-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+  animation: fc-fade 0.18s ease-out both;
+}
+.fc {
+  position: relative;
+  width: min(520px, 100%);
+  max-height: 88dvh;
+  overflow-y: auto;
+  padding: 18px 16px max(16px, env(safe-area-inset-bottom));
+  border: var(--border);
+  border-bottom: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--white);
+  color: var(--ink);
+  box-shadow: 0 -4px 0 var(--ink);
+  animation: fc-up 0.22s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.fc-x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 44px;
+  height: 44px;
+  border: var(--border);
+  border-radius: 50%;
+  background: var(--white);
+  font: 900 24px/1 var(--font-display);
+  cursor: pointer;
+}
+.fc-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 50px;
+}
+.fc-av {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--orange);
+  color: #111;
+  font: 900 22px/1 var(--font-display);
+}
+.fc-av i {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--white);
+  border-radius: 50%;
+  background: var(--green);
+}
+.fc-name {
+  display: block;
+  font: 900 20px/1.1 var(--font-display);
+}
+.fc-st {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.fc-title {
+  margin: 0 40px 4px 0;
+  font: 900 22px/1.15 var(--font-display);
+}
+.fc-sub {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.fc-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.fc-act {
+  min-height: 48px;
+  padding: 0 14px;
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font: 900 16px/1 var(--font-display);
+  box-shadow: 3px 3px 0 var(--ink);
+  cursor: pointer;
+}
+.fc-act.pri {
+  background: var(--yellow);
+  color: var(--on-accent);
+}
+.fc-act:disabled {
+  opacity: 0.6;
+}
+.fc-games {
+  display: grid;
+  gap: 8px;
+  max-height: 46dvh;
+  overflow-y: auto;
+  padding: 2px;
+}
+.fc-game {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 6px 10px;
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.fc-game.on {
+  background: var(--yellow);
+  color: var(--on-accent);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.fc-game b {
+  display: block;
+  font: 900 16px/1.15 var(--font-display);
+}
+.fc-game small {
+  display: block;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.fc-go {
+  width: 100%;
+  margin-top: 12px;
+}
+.fc-err {
+  margin: 10px 0 0;
+  font-size: 14px;
+  color: var(--red, #e5303a);
+}
+@media (min-width: 720px) {
+  .fc-backdrop {
+    align-items: center;
+  }
+  .fc {
+    border-bottom: var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: 6px 6px 0 var(--ink);
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .fc-backdrop {
+    align-items: center;
+  }
+  .fc {
+    max-height: 94dvh;
+    border-radius: var(--radius-lg);
+  }
+  .fc-games {
+    grid-template-columns: 1fr 1fr;
+    max-height: 56dvh;
+  }
+}
+@keyframes fc-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fc-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fc-backdrop,
+  .fc {
+    animation: none;
+  }
+}

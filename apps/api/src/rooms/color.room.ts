@@ -525,6 +525,10 @@ export class ColorRoom extends Room {
     void this.setMetadata({
       phase: this.engine.currentPhase,
       joinable: this.engine.joinableInPlay,
+      // o convite mostra o jogo e quantas pessoas já estão (spec 091, item 9)
+      game: this.engine.game,
+      members: this.engine.memberCount,
+      max: this.engine.capacity,
     });
     // Cada pessoa recebe o próprio estado: no Intruso, papel, cor e dica são secretos.
     for (const client of this.clients) {

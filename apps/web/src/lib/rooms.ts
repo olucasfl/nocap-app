@@ -925,10 +925,21 @@ function entryOptions(): { token: string; q: 1 } | { guest: true; nickname: stri
   return token ? { token, q: 1 } : { guest: true, nickname: getGuestNickname(), q: 1 };
 }
 
+/** Amigos a chamar assim que a PRÓXIMA sala criada abrir (a Home "Chamar N amigos": o convite sai junto da criação). */
+let queuedInvites: string[] | null = null;
+export function queueInvites(usernames: string[] | null) {
+  queuedInvites = usernames && usernames.length ? usernames : null;
+}
+
 export async function createRoom(game: RoomGame = 'color') {
   assertFree();
   const options = entryOptions();
   await connect((c) => c.create(game, options));
+  if (queuedInvites) {
+    const list = queuedInvites;
+    queuedInvites = null;
+    inviteFriends(list);
+  }
 }
 
 export async function joinRoom(code: string) {

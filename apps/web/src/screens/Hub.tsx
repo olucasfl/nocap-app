@@ -21,7 +21,8 @@ import { Field } from '@/components/Field';
 import { Check, Door, Search } from '@/components/icons';
 import { NicknameDialog } from '@/components/NicknameDialog';
 import { RoomConflictDialog } from '@/components/RoomConflictDialog';
-import { fetchFriends } from '@/lib/friends';
+import { fetchFriends, type Friend } from '@/lib/friends';
+import { CallSheet, FriendCard } from '@/components/FriendCallSheets';
 import { activityText } from '@/lib/activity';
 import { norm } from '@/lib/home-daily';
 import { useRoomEntry } from '@/lib/my-room';
@@ -331,6 +332,11 @@ export function Hub() {
   }, [data]);
 
   const online = (friends.data?.friends ?? []).filter((f) => f.online);
+  // chamar amigos para uma sala (spec 091, P3): tocar abre o cartão; "Chamar vários" liga a seleção
+  const [picking, setPicking] = useState(false);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [cardOf, setCardOf] = useState<Friend | null>(null);
+  const [calling, setCalling] = useState<string[] | null>(null);
 
   const entry = useRoomEntry();
   const [code, setCode] = useState('');
@@ -517,39 +523,85 @@ export function Hub() {
                     Ver
                   </Link>
                 </h2>
+                <div className="hz-pick-bar">
+                  <button
+                    type="button"
+                    className={`hz-pick-btn mono${picking ? ' on' : ''}`}
+                    aria-pressed={picking}
+                    data-testid="hub-pick"
+                    onClick={() => {
+                      setPicking((p) => !p);
+                      setSel(new Set());
+                    }}
+                  >
+                    {picking ? 'Cancelar' : 'Chamar vários'}
+                  </button>
+                  {picking && (
+                    <span className="hz-pick-hint mono">
+                      {sel.size === 0 ? 'Toque nos amigos que quer chamar' : `${sel.size} escolhido${sel.size > 1 ? 's' : ''}`}
+                    </span>
+                  )}
+                </div>
                 <ul className="hz-online" data-testid="hub-online">
-                  {online.slice(0, 6).map((f, i) => (
-                    <li key={f.username}>
-                      <Link
-                        to="/amigos/$username"
-                        params={{ username: f.username }}
-                        className="hz-friend"
-                      >
-                        <span className="hz-friend-av" data-c={i % 5} aria-hidden="true">
-                          {f.username.charAt(0).toUpperCase()}
-                          <i />
-                        </span>
-                        <span className="hz-friend-txt">
-                          <span className="hz-friend-name">@{f.username}</span>
-                          <small className="hz-friend-st">
-                            {activityText(f.activity) ? `online · ${activityText(f.activity)}` : 'online'}
-                          </small>
-                        </span>
-                        <span className="hz-friend-plus" aria-hidden="true">
-                          +
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
+                  {online.map((f, i) => {
+                    const on = sel.has(f.username);
+                    return (
+                      <li key={f.username}>
+                        <button
+                          type="button"
+                          className={`hz-friend${on ? ' picked' : ''}`}
+                          aria-pressed={picking ? on : undefined}
+                          data-testid="hub-friend"
+                          onClick={() => {
+                            if (!picking) return setCardOf(f);
+                            setSel((s) => {
+                              const n = new Set(s);
+                              if (n.has(f.username)) n.delete(f.username);
+                              else if (n.size < 7) n.add(f.username);
+                              return n;
+                            });
+                          }}
+                        >
+                          <span className="hz-friend-av" data-c={i % 5} aria-hidden="true">
+                            {on ? <Check size={16} /> : f.username.charAt(0).toUpperCase()}
+                            <i />
+                          </span>
+                          <span className="hz-friend-txt">
+                            <span className="hz-friend-name">@{f.username}</span>
+                            <small className="hz-friend-st">
+                              {activityText(f.activity) ? `online · ${activityText(f.activity)}` : 'online'}
+                            </small>
+                          </span>
+                          <span className="hz-friend-plus" aria-hidden="true">
+                            +
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
-                {online.length > 6 && (
-                  <Link to="/amigos" className="hz-online-more mono">
-                    + {online.length - 6} ONLINE
-                  </Link>
+                {picking && sel.size > 0 && (
+                  <div className="hz-pick-go">
+                    <button type="button" className="hz-pick-call" data-testid="hub-call" onClick={() => setCalling([...sel])}>
+                      Chamar {sel.size} para uma sala
+                    </button>
+                  </div>
                 )}
               </section>
             )}
           </>
+        )}
+        {cardOf && <FriendCard friend={cardOf} onClose={() => setCardOf(null)} onCall={() => setCalling([cardOf.username])} />}
+        {calling && (
+          <CallSheet
+            usernames={calling}
+            onClose={() => setCalling(null)}
+            onDone={() => {
+              setCalling(null);
+              setPicking(false);
+              setSel(new Set());
+            }}
+          />
         )}
       </aside>
 

@@ -5,6 +5,10 @@ export interface RoomInvite {
   code: string;
   from: { username: string };
   createdAt: string;
+  /** O jogo e a lotação da sala, quando o servidor informa (o aviso mostra a capa e "2 de 8 na sala"). */
+  game?: string | null;
+  members?: number | null;
+  max?: number | null;
 }
 
 /** O app pergunta ao servidor a cada tanto (sem push): atraso de até este intervalo. */
@@ -43,3 +47,50 @@ export function pickCurrent(queue: RoomInvite[], shownId: string | null): RoomIn
 /** Erros em que o convite não tem mais como funcionar (sala fechou, lotou, começou). */
 export const inviteIsDead = (message: string) =>
   /não achamos|lotada|cheia|já começou/i.test(message);
+
+/** Nome de cada jogo de sala (o `game` que a sala informa no convite). */
+export const ROOM_GAME_LABEL: Record<string, string> = {
+  color: 'Mesmíssima',
+  time: 'Já Deu?',
+  eco: 'Ecooo',
+  impostor: 'Impostor',
+  atravessa: 'Atravessa!',
+  desmorona: 'Desmorona!',
+  foxgp: 'Fox GP',
+  golf: 'Mini Golf',
+  bola: 'Fut Fox',
+  pingpong: 'Ping Fox!',
+  foxshot: 'Counter Fox',
+  foxcap: 'Fox Cap!',
+};
+
+/** A linha de baixo do convite: o jogo e quantas pessoas já estão ("Mini Golf · 2 de 8 na sala"). */
+export function inviteDetail(invite: RoomInvite): string {
+  const game = invite.game ? ROOM_GAME_LABEL[invite.game] : undefined;
+  const crowd = invite.members != null && invite.max != null ? `${invite.members} de ${invite.max} na sala` : null;
+  return [game, crowd].filter(Boolean).join(' · ') || `Sala ${invite.code}`;
+}
+
+const MUTE_KEY = 'nocap-invite-mute';
+const HOUR_MS = 3_600_000;
+
+function readMutes(): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(MUTE_KEY) ?? '{}') as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
+/** "Ignorar por 1 h": os convites desta pessoa somem do aparelho até o prazo (a pessoa não é avisada). */
+export function muteInviter(username: string, hours = 1, now = Date.now()) {
+  try {
+    localStorage.setItem(MUTE_KEY, JSON.stringify({ ...readMutes(), [username]: now + hours * HOUR_MS }));
+  } catch {
+    // sem armazenamento: o aviso só some desta vez
+  }
+}
+
+export function mutedInviters(now = Date.now()): Set<string> {
+  return new Set(Object.entries(readMutes()).filter(([, until]) => until > now).map(([u]) => u));
+}

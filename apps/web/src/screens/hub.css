@@ -1456,3 +1456,64 @@ a.hz-today:active {
 .ha-guest img { width: 86%; height: 86%; object-fit: contain; }
 @keyframes ha-guest { 0%, 100% { transform: translate(-50%, -50%); } 50% { transform: translate(-50%, calc(-50% - 3px)); } }
 @media (prefers-reduced-motion: reduce) { .ha-dinner-lamp, .ha-guest { animation: none; } }
+
+/* Amigos online clicáveis e "Chamar vários" (spec 091, P3) */
+button.hz-friend {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.hz-friend.picked {
+  background: var(--yellow);
+  color: var(--on-accent);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.hz-friend:focus-visible {
+  outline: 3px solid var(--blue, #2f5bff);
+  outline-offset: 2px;
+}
+.hz-pick-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+.hz-pick-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid currentColor;
+  border-radius: 99px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.hz-pick-btn.on {
+  background: var(--yellow);
+  color: var(--on-accent);
+  border-color: var(--ink);
+}
+.hz-pick-hint {
+  font-size: 11px;
+  opacity: 0.8;
+}
+.hz-pick-go {
+  position: sticky;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  margin-top: 10px;
+  display: flex;
+}
+.hz-pick-call {
+  flex: 1;
+  min-height: 48px;
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--yellow);
+  color: var(--on-accent);
+  font: 900 16px/1 var(--font-display);
+  box-shadow: 3px 3px 0 var(--ink);
+  cursor: pointer;
+}

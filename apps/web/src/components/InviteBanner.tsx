@@ -9,10 +9,16 @@ import {
   declineInvite,
   fetchInvites,
   inviteIsDead,
+  inviteDetail,
   inviteQueue,
   inviteText,
+  muteInviter,
+  mutedInviters,
   pickCurrent,
 } from '@/lib/invites';
+import { GameCover } from '@/components/GameCover';
+import { relationBadge, type CardRelation } from '@/components/PlayerCard';
+import { fetchFriends } from '@/lib/friends';
 import { useMyRoom, useRoomEntry } from '@/lib/my-room';
 import './invite-banner.css';
 
@@ -49,7 +55,11 @@ export function InviteBanner() {
   });
 
   // O convite para a sala em que a pessoa já está não faz sentido.
-  const queue = inviteQueue(invites.data ?? [], dismissed).filter((i) => i.code !== mine?.code);
+  const friends = useQuery({ queryKey: ['friends'], queryFn: fetchFriends, enabled: !!user && !onRoomPage });
+  const ignored = mutedInviters();
+  const queue = inviteQueue(invites.data ?? [], dismissed)
+    .filter((i) => i.code !== mine?.code)
+    .filter((i) => !ignored.has(i.from.username));
   const current = user && !onRoomPage ? pickCurrent(queue, shownId) : null;
   const currentId = current?.id ?? null;
 
@@ -84,11 +94,33 @@ export function InviteBanner() {
 
   // Sala que fechou, lotou ou começou: não tem como entrar, então só resta fechar o aviso.
   const dead = inviteIsDead(entry.error);
+  const from = current.from.username;
+  const rel: CardRelation = friends.data?.friends.some((f) => f.username === from)
+    ? 'friends'
+    : friends.data?.incoming.some((f) => f.username === from)
+      ? 'incoming'
+      : friends.data?.outgoing.some((f) => f.username === from)
+        ? 'outgoing'
+        : 'none';
+  const badge = relationBadge(rel);
+  const ignore = () => {
+    muteInviter(from, 1);
+    gone(current.id);
+    entry.clearError();
+    decline.mutate(current.id);
+  };
 
   return (
     <>
-      <div className="invite" role="alert">
-        <span className="invite-text">{entry.error || inviteText(current)}</span>
+      <div className="invite" role="alert" data-testid="invite-popup">
+        <div className="invite-head">
+          <GameCover game={current.game} label={false} />
+          <div className="invite-who">
+            <span className="invite-text">{entry.error || inviteText(current)}</span>
+            {!entry.error && <span className="invite-detail mono">{inviteDetail(current)}</span>}
+            {!entry.error && badge && <span className={`lb3-rel ${badge.tone} invite-rel`}>{badge.text}</span>}
+          </div>
+        </div>
         {waiting > 0 && !entry.error && (
           <span className="mono invite-more">
             + {waiting} {waiting === 1 ? 'CONVITE ESPERANDO' : 'CONVITES ESPERANDO'}
@@ -122,6 +154,11 @@ export function InviteBanner() {
             </>
           )}
         </div>
+        {!dead && !entry.error && (
+          <button type="button" className="invite-ignore mono" data-testid="invite-ignore" onClick={ignore}>
+            Ignorar @{from} por 1 h
+          </button>
+        )}
       </div>
       {conflict}
     </>

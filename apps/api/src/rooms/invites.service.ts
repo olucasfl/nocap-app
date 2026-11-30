@@ -34,25 +34,34 @@ export class InvitesService {
     return { username: to.username };
   }
 
-  /** A sala existe, está no lobby e não lotou. */
-  private async isOpen(code: string): Promise<boolean> {
+  /** A sala existe, está no lobby e não lotou: devolve o que o convite mostra (jogo e gente), ou null. */
+  private async openInfo(code: string): Promise<{ game: string | null; members: number | null; max: number | null } | null> {
     try {
       const room = await matchMaker.getRoomById(code);
-      if (!room || room.locked) return false;
-      const metadata = room.metadata as { phase?: string; joinable?: boolean } | undefined;
-      return (
-        (metadata?.phase === 'lobby' || metadata?.joinable === true) &&
-        room.clients < room.maxClients
-      );
+      if (!room || room.locked) return null;
+      const metadata = room.metadata as
+        | { phase?: string; joinable?: boolean; game?: string; members?: number; max?: number }
+        | undefined;
+      const open =
+        (metadata?.phase === 'lobby' || metadata?.joinable === true) && room.clients < room.maxClients;
+      if (!open) return null;
+      return {
+        game: metadata?.game ?? null,
+        members: metadata?.members ?? room.clients,
+        max: metadata?.max ?? room.maxClients,
+      };
     } catch {
-      return false;
+      return null;
     }
   }
 
   async listFor(userId: string) {
     const codes = this.store.codesFor(userId);
-    const open = new Set<string>();
-    for (const code of codes) if (await this.isOpen(code)) open.add(code);
+    const open = new Map<string, { game: string | null; members: number | null; max: number | null }>();
+    for (const code of codes) {
+      const info = await this.openInfo(code);
+      if (info) open.set(code, info);
+    }
     return this.store
       .listFor(userId, (code) => open.has(code))
       .map((i) => ({
@@ -60,6 +69,9 @@ export class InvitesService {
         code: i.code,
         from: { username: i.fromUsername },
         createdAt: new Date(i.createdAt).toISOString(),
+        game: open.get(i.code)?.game ?? null,
+        members: open.get(i.code)?.members ?? null,
+        max: open.get(i.code)?.max ?? null,
       }));
   }
 
