@@ -200,6 +200,8 @@ export class ColorRoomEngine {
   protected locked = new Set<string>();
   /** No pódio: quem votou "jogar de novo". Quem não quer sai da sala. */
   protected rematchVotes = new Set<string>();
+  /** O líder chamou todo mundo para jogar de novo com os mesmos (quem ainda não votou vê o convite). */
+  protected rematchCalledBy: string | null = null;
   /** Quem topou a revanche: entra no lobby já "pronto" (sem apertar de novo, mesmo que o host mude as regras). */
   protected committed = new Set<string>();
 
@@ -595,6 +597,7 @@ export class ColorRoomEngine {
     }
     this.committed.clear();
     this.rematchVotes.clear();
+    this.rematchCalledBy = null;
     this.seed = this.newSeed();
     this.rounds = [];
     this.roundIndex = -1;
@@ -653,6 +656,8 @@ export class ColorRoomEngine {
     if (!this.members.has(id)) throw new RoomError('Você não está na sala');
     if (again) this.rematchVotes.add(id);
     else this.rematchVotes.delete(id);
+    // o voto do líder é o chamado: os outros recebem o convite "Vamos / Agora não"
+    if (id === this.hostId) this.rematchCalledBy = again ? id : null;
     this.checkRematch();
   }
 
@@ -673,6 +678,7 @@ export class ColorRoomEngine {
     this.locked = new Set();
     this.roundIndex = 0;
     this.rematchVotes.clear();
+    this.rematchCalledBy = null;
     this.committed.clear();
     for (const m of this.members.values()) m.ready = false;
   }
@@ -801,6 +807,9 @@ export class ColorRoomEngine {
         .sort((a, b) => a.joinedAt - b.joinedAt)
         .map((w) => ({ id: w.id, username: w.username })),
       spectating: viewerId ? this.spectators.has(viewerId) : false,
+      /** O líder chamou a revanche (só no pódio): o nome dele, ou `null`. */
+      rematchCall:
+        this.phase === 'final' && this.rematchCalledBy ? (this.members.get(this.rematchCalledBy)?.username ?? null) : null,
       round:
         this.phase === 'lobby'
           ? null

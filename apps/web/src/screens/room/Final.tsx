@@ -160,7 +160,7 @@ export function Final({ snapshot }: { snapshot: RoomSnapshot }) {
               aria-checked={voted}
               onClick={() => sendRoom('vote', { again: !voted })}
             >
-              {voted ? 'Mudei de ideia' : 'Jogar de novo'}
+              {voted ? 'Mudei de ideia' : 'Jogar de novo com os mesmos'}
             </button>
             <div className="rmf-leave">
               <button type="button" className="rmf-link" data-sfx="back" onClick={leaveRoom}>

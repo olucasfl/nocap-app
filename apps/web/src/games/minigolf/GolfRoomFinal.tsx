@@ -74,7 +74,7 @@ export function GolfRoomFinal({ snapshot }: { snapshot: RoomSnapshot }) {
         />
         <div className="mgh-save">
           <button type="button" className={`mg-pill${mine?.rematch ? '' : ' pri'}`} onClick={() => sendRoom('vote', { again: !mine?.rematch })} data-testid="golf-again">
-            {mine?.rematch ? 'Cancelar revanche' : 'Jogar de novo'}
+            {mine?.rematch ? 'Cancelar revanche' : 'Jogar de novo com os mesmos'}
           </button>
           <button type="button" className="mg-pill ghost" onClick={leave}>Sair</button>
           {mine?.isHost && <button type="button" className="mg-pill ghost" onClick={() => closeRoom()}>Fechar a sala</button>}

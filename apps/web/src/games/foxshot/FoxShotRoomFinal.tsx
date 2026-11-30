@@ -76,7 +76,7 @@ export function FoxShotRoomFinal({ snapshot }: { snapshot: RoomSnapshot }) {
         }))}
         exitLabel="Sair da sala"
         onExit={() => void leaveRoom()}
-        againLabel={voted ? 'Esperando os outros' : 'Jogar de novo'}
+        againLabel={voted ? 'Esperando os outros' : 'Jogar de novo com os mesmos'}
         againNote={voted ? 'toque para desistir' : 'volta ao lobby da sala'}
         againOn={!!voted}
         votes={votePlayers(snapshot, me)}
@@ -158,7 +158,7 @@ export function FoxShotRoomFinal({ snapshot }: { snapshot: RoomSnapshot }) {
             data-sfx="start"
             data-testid="fsr-final-again"
           >
-            <span>{voted ? 'Esperando os outros' : 'Jogar de novo'}</span>
+            <span>{voted ? 'Esperando os outros' : 'Jogar de novo com os mesmos'}</span>
             <small>{voted ? 'toque para desistir' : 'volta ao lobby da sala'}</small>
           </button>
         </footer>

@@ -342,6 +342,23 @@ describe('partida', () => {
     expect(c.room.currentPhase).toBe('show');
   });
 
+  it('o voto do líder chama a revanche para todos; só o dele (e retirar limpa)', () => {
+    const c = started();
+    toFinal(c);
+    expect(c.room.snapshot().rematchCall).toBeNull();
+    c.room.voteRematch('bia', true); // bia não é líder
+    expect(c.room.snapshot().rematchCall).toBeNull();
+    c.room.voteRematch('ana', true); // ana é a líder
+    expect(c.room.snapshot().phase).toBe('lobby'); // todos votaram
+    expect(c.room.snapshot().rematchCall).toBeNull();
+    const d = started();
+    toFinal(d);
+    d.room.voteRematch('ana', true);
+    expect(d.room.snapshot().rematchCall).toBe('ana');
+    d.room.voteRematch('ana', false);
+    expect(d.room.snapshot().rematchCall).toBeNull();
+  });
+
   it('o voto pode ser retirado antes de todos votarem', () => {
     const c = started();
     toFinal(c);

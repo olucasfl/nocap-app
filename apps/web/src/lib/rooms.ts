@@ -334,6 +334,8 @@ export interface RoomSnapshot {
   spectators?: { id: string; username: string }[];
   /** Quem recebe este estado está assistindo (não joga). */
   spectating?: boolean;
+  /** O líder chamou todo mundo para jogar de novo com os mesmos (nome dele); só no pódio. */
+  rematchCall?: string | null;
   round: {
     index: number;
     total: number;

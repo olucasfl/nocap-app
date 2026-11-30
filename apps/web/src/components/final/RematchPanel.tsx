@@ -121,7 +121,7 @@ export function RematchActions({ room }: { room: RematchRoom }) {
           data-sfx="toggle"
           data-testid="final-vote"
         >
-          {room.voted ? 'Mudei de ideia' : 'Jogar de novo'}
+          {room.voted ? 'Mudei de ideia' : 'Jogar de novo com os mesmos'}
         </button>
         <button
           type="button"
