@@ -32,9 +32,12 @@ test('meu perfil: editar o "sobre mim" salva frase, cor, favorito e privacidade'
   await sheet.getByLabel(/Frase/).fill('Jogo de tudo um pouco');
   await sheet.getByRole('radio', { name: 'Cor 4' }).click();
   await sheet.getByRole('radio', { name: 'Mini Golf' }).click();
-  await sheet.getByRole('switch', { name: /recordes e números/i }).uncheck();
-  await page.waitForTimeout(300);
   await page.screenshot({ path: 'test-results/perfil-editar.png' });
+  await sheet.getByTestId('about-tab-privacy').click();
+  await expect(sheet.getByTestId('priv-records')).toHaveAttribute('aria-checked', 'true');
+  await sheet.getByTestId('priv-records').click();
+  await expect(sheet.getByTestId('priv-records')).toHaveAttribute('aria-checked', 'false');
+  await page.screenshot({ path: 'test-results/perfil-privacidade.png' });
   await sheet.getByTestId('about-save').click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByTestId('profile-bio')).toContainText('Jogo de tudo um pouco');
