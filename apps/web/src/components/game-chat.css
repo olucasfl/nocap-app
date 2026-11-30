@@ -381,3 +381,29 @@
 .gc-panel:not(.dock) .ch-sys {
   color: #b9c2d8;
 }
+
+/* Abas da folha da sala (Chat | Pessoas) */
+.gc-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 0 12px 8px;
+}
+.gc-tabs button {
+  flex: 1;
+  min-height: 44px;
+  border: var(--border);
+  border-radius: 99px;
+  background: var(--white);
+  color: var(--ink);
+  font: 800 14px/1 var(--font-display);
+  cursor: pointer;
+}
+.gc-tabs button.on {
+  background: var(--yellow);
+  color: var(--on-accent);
+}
+.gc-people {
+  padding: 0 12px 12px;
+  overflow-y: auto;
+  max-height: 100%;
+}

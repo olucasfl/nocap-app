@@ -68,3 +68,85 @@ test('sala: sem chat solto, motivo de não começar, cartão da pessoa e expulsa
   await expect(A.getByTestId('golf-lobby').locator('li')).toHaveCount(1, { timeout: 15_000 });
   await expect(B).not.toHaveURL(/\/sala\//, { timeout: 15_000 });
 });
+
+async function twoInRoom(browser: import('@playwright/test').Browser, widthA = 1100) {
+  const mk = async (width = 1100) => {
+    const ctx = await browser.newContext({ viewport: { width, height: 700 }, locale: 'pt-BR' });
+    const p = await ctx.newPage();
+    await p.addInitScript(() => localStorage.setItem('nocap-mute', '1'));
+    return p;
+  };
+  const A = await mk(widthA);
+  await A.goto('/minigolf');
+  await A.getByRole('button', { name: 'Agora não' }).click({ timeout: 8000 }).catch(() => undefined);
+  await A.getByTestId('mg-online').click();
+  await A.getByTestId('mg-create').click();
+  await nick(A, 'Ana');
+  await A.waitForURL(/\/sala\//);
+  const code = A.url().split('/sala/')[1]!.slice(0, 4);
+  const B = await mk();
+  await B.goto('/minigolf');
+  await B.getByRole('button', { name: 'Agora não' }).click({ timeout: 8000 }).catch(() => undefined);
+  await B.getByTestId('mg-online').click();
+  await B.getByTestId('mg-code').fill(code);
+  await B.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await nick(B, 'Bia');
+  await B.waitForURL(/\/sala\//);
+  await expect(A.getByTestId('golf-lobby').locator('li')).toHaveCount(2, { timeout: 20_000 });
+  return { A, B };
+}
+
+test('chat: menção com @, digitando, contador na aba, aviso de entrada e passar a liderança', async ({ browser }) => {
+  // a Ana num aparelho estreito (abas): é onde o contador da aba Chat aparece
+  const { A, B } = await twoInRoom(browser, 700);
+  // aviso de entrada no chat da líder
+  await A.getByText('Chat', { exact: true }).first().click();
+  await expect(A.locator('.ch-sys', { hasText: 'Bia entrou na sala' })).toBeVisible();
+  // a Ana volta para Jogadores; a Bia escreve no chat marcando a Ana
+  await A.getByText(/^jogadores/i).first().click();
+  await B.getByText('Chat', { exact: true }).first().click();
+  const input = B.getByLabel('Mensagem');
+  await input.click();
+  await input.pressSequentially('oi @An', { delay: 40 });
+  // sugestão de @ com a Ana
+  await expect(B.getByTestId('chat-mentions')).toContainText('@Ana');
+  await B.getByTestId('chat-mentions').getByRole('option', { name: '@Ana' }).click();
+  await expect(input).toHaveValue('oi @Ana ');
+  // enquanto a Bia digita, a Ana (em outra aba) vê "Bia está digitando…" ao abrir o chat
+  await A.getByText('Chat', { exact: true }).first().click();
+  await input.pressSequentially('vamos?', { delay: 60 });
+  await expect(A.getByTestId('chat-typing')).toContainText('Bia está digitando');
+  await A.getByText(/^jogadores/i).first().click();
+  await input.press('Enter');
+  // a Ana vê o contador "@1" na aba Chat (foi marcada) e, ao abrir, a marcação destacada
+  await expect(A.locator('[role="tab"], .lb3-tab, button', { hasText: /^Chat\s*@1/ }).first()).toBeVisible({ timeout: 10_000 });
+  await A.getByText(/^Chat/).first().click();
+  await expect(A.locator('.ch-at.me')).toHaveText('@Ana');
+
+  // passar a liderança: pelo cartão da Bia
+  await A.getByText(/^jogadores/i).first().click();
+  await A.locator('.lb3-tile', { hasText: 'Bia' }).getByTestId('tile-open').click();
+  await A.getByTestId('pc-host').click();
+  await A.getByTestId('pc-host-confirm').click();
+  await expect(B.getByRole('button', { name: /começar/i }).first()).toBeVisible({ timeout: 10_000 });
+  await expect(A.getByRole('button', { name: /começar/i })).toHaveCount(0);
+  await A.getByText('Chat', { exact: true }).first().click();
+  await expect(A.locator('.ch-sys', { hasText: 'Bia agora é líder' })).toBeVisible();
+});
+
+test('em partida: o líder tira alguém pelo botão da sala (Pessoas) e a pessoa vê o motivo', async ({ browser }) => {
+  const { A, B } = await twoInRoom(browser);
+  await B.getByRole('button', { name: /estou pronto/i }).first().click();
+  await A.getByRole('button', { name: /começar/i }).first().click({ timeout: 20_000 });
+  await expect(A.getByTestId('golf-time')).toBeVisible({ timeout: 20_000 });
+  // botão da sala na partida: abre a folha e a aba Pessoas
+  await A.getByTestId('room-chat-btn').click();
+  await A.getByTestId('dock-tab-people').click();
+  await expect(A.getByTestId('people-list')).toContainText('Bia');
+  await A.getByTestId('pl-open').first().click();
+  await expect(A.getByTestId('player-card')).toBeVisible();
+  await A.getByTestId('pc-kick').click();
+  await A.getByTestId('pc-kick-confirm').click();
+  await expect(B).not.toHaveURL(/\/sala\//, { timeout: 15_000 });
+  await expect(B.getByText(/líder tirou você/i)).toBeVisible({ timeout: 10_000 });
+});

@@ -63,6 +63,8 @@ export function LobbyShell({
   footer: ReactNode | ((go: { invite: () => void; games: () => void }) => ReactNode);
 }) {
   const message = useRoom((s) => s.message);
+  const unread = useRoom((s) => s.unread);
+  const unreadMentions = useRoom((s) => s.unreadMentions);
   const [tabRaw, setTabState] = useState<LobbyTab>(() => {
     const m = tabMemo.get(snapshot.code);
     return m && m in SHELL_TO_CF ? (m as LobbyTab) : (m ? CF_TO_SHELL[m] : undefined) ?? 'members';
@@ -88,7 +90,8 @@ export function LobbyShell({
     // sem jogo escolhido não há o que configurar: a aba é só a lista de jogos
     ...(noGame ? [] : [{ id: 'rules' as LobbyTab, label: snapshot.flex ? 'Configurar' : 'Regras' }]),
     { id: 'invite', label: 'Convidar' },
-    { id: 'chat', label: 'Chat' },
+    // mensagens que não vi (e, se alguém me marcou com @, o contador vira "@N"); some ao abrir a aba
+    { id: 'chat', label: 'Chat', count: unread > 0 && tab !== 'chat' ? (unreadMentions > 0 ? `@${unreadMentions}` : unread > 9 ? '9+' : String(unread)) : undefined },
     ...(snapshot.flex ? [{ id: 'games' as LobbyTab, label: noGame ? 'Jogos' : 'Outros jogos' }] : []),
   ];
 

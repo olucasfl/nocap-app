@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { acceptRequest, sendRequest, type RelationState } from '@/lib/friends';
 import { FoxAvatar } from '@/components/HubArt';
 import { sfx } from '@/lib/sfx';
-import { at, type RoomMember } from '@/lib/rooms';
+import { at, muteMember, sendRoom, toggleSilence, transferHost, useRoom, type RoomMember, type RoomSnapshot } from '@/lib/rooms';
 import './player-card.css';
 
 export type CardRelation = RelationState | 'guest';
@@ -25,20 +25,25 @@ export function relationBadge(rel: CardRelation): { text: string; tone: 'friend'
  */
 export function PlayerCard({
   m,
+  snapshot,
+  me,
   relation,
   fur,
-  canKick,
-  onKick,
   onClose,
 }: {
   m: RoomMember;
+  snapshot: Pick<RoomSnapshot, 'hostId' | 'chat'>;
+  me: string | undefined;
   relation: CardRelation;
   fur: string;
-  /** Eu sou o líder e posso tirar esta pessoa da sala. */
-  canKick: boolean;
-  onKick: () => void;
   onClose: () => void;
 }) {
+  // eu sou o líder e a pessoa é outra: posso tirar, passar a liderança e silenciar no chat da sala
+  const leader = !!me && snapshot.hostId === me && m.id !== me;
+  const canKick = leader;
+  const serverMuted = snapshot.chat.muted.includes(m.id);
+  const silenced = useRoom((s) => s.silenced.includes(m.id));
+  const [passing, setPassing] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [sure, setSure] = useState(false);
@@ -121,9 +126,71 @@ export function PlayerCard({
               Pedir amizade
             </button>
           )}
+          {m.id !== me && (
+            <button
+              type="button"
+              className="pc-act"
+              data-testid="pc-silence"
+              onClick={() => {
+                toggleSilence(m.id);
+                setNote(silenced ? `Você voltou a ouvir ${name} no chat.` : `Você não vê mais as mensagens de ${name} nesta sala. Só você é afetado.`);
+              }}
+            >
+              {silenced ? 'Ouvir de novo' : 'Silenciar para mim'}
+            </button>
+          )}
+          {leader && (
+            <button
+              type="button"
+              className="pc-act"
+              data-testid="pc-mute"
+              onClick={() => {
+                muteMember(m.id);
+                setNote(serverMuted ? `${name} pode escrever no chat de novo.` : `${name} não pode escrever no chat da sala.`);
+              }}
+            >
+              {serverMuted ? 'Liberar no chat' : 'Calar no chat da sala'}
+            </button>
+          )}
+          {leader &&
+            (passing ? (
+              <button
+                type="button"
+                className="pc-act pri"
+                data-testid="pc-host-confirm"
+                onClick={() => {
+                  if (!m.connected) {
+                    setNote('Essa pessoa está sem conexão. Escolha alguém que está online.');
+                    return;
+                  }
+                  transferHost(m.id);
+                  onClose();
+                }}
+              >
+                Confirmar: passar a liderança
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={`pc-act${m.connected ? '' : ' dim'}`}
+                aria-disabled={!m.connected}
+                data-testid="pc-host"
+                onClick={() => (m.connected ? setPassing(true) : setNote('Essa pessoa está sem conexão. Escolha alguém que está online.'))}
+              >
+                Passar a liderança
+              </button>
+            ))}
           {canKick &&
             (sure ? (
-              <button type="button" className="pc-act danger" onClick={onKick} data-testid="pc-kick-confirm">
+              <button
+                type="button"
+                className="pc-act danger"
+                onClick={() => {
+                  sendRoom('kick', { id: m.id });
+                  onClose();
+                }}
+                data-testid="pc-kick-confirm"
+              >
                 Confirmar: tirar da sala
               </button>
             ) : (
@@ -133,6 +200,7 @@ export function PlayerCard({
             ))}
         </div>
         {sure && <p className="pc-note">A pessoa sai e precisa que você convide de novo para voltar.</p>}
+        {passing && <p className="pc-note">{name} vira o líder: escolhe o jogo, as regras e quem fica na sala. Você deixa de ser o líder.</p>}
         {note && (
           <p className="pc-note" role="status" data-testid="pc-note">
             {note}

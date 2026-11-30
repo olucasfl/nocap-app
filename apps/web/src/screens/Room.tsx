@@ -1,5 +1,5 @@
 import { Loader } from '@/components/Loader';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, getRouteApi, useNavigate } from '@tanstack/react-router';
 import { BackButton } from '@/components/BackButton';
 import { Field } from '@/components/Field';
@@ -13,7 +13,7 @@ import { useAuth } from '@/lib/auth';
 import { sfx } from '@/lib/sfx';
 import { useOnline } from '@/lib/network';
 import { useUpdateNeeded } from '@/lib/update-state';
-import { clearLastGame, resumeRoom, showNotice, useMeId, useRoom, type RoomGame } from '@/lib/rooms';
+import { clearLastGame, resumeRoom, showNotice, useMeId, useRoom, type RoomGame, type RoomSnapshot } from '@/lib/rooms';
 import { RoomChatDock } from '@/components/GameChat';
 import { Final } from './room/Final';
 import { Lobby } from './room/Lobby';
@@ -191,6 +191,16 @@ function Entry({
 
 /** `/sala` e `/sala/ABCD`: entra pelo código do link, ou mostra a sala em que você já está. */
 /** `/sala` e `/sala/ABCD`: entra pelo código do link, ou mostra a sala em que você já está. */
+/** Telas cheias sem chat próprio (placar final, Mini Golf): ganham o botão da sala, com Chat e Pessoas. */
+function withDock(screen: ReactNode, snapshot: RoomSnapshot) {
+  return (
+    <>
+      {screen}
+      <RoomChatDock snapshot={snapshot} />
+    </>
+  );
+}
+
 export function RoomPage(props: { code?: string; game?: RoomGame }) {
   return <RoomPageInner {...props} />;
 }
@@ -325,14 +335,14 @@ function RoomPageInner({ code, game = 'color' }: { code?: string; game?: RoomGam
     return <GpRoomPlay snapshot={snapshot} />;
   }
   if (snapshot?.game === 'foxgp' && snapshot.phase === 'final') {
-    return <GpRoomFinal snapshot={snapshot} />;
+    return withDock(<GpRoomFinal snapshot={snapshot} />, snapshot);
   }
 
   if (snapshot?.game === 'golf' && (snapshot.phase === 'show' || snapshot.phase === 'play')) {
-    return <GolfRoomPlay snapshot={snapshot} />;
+    return withDock(<GolfRoomPlay snapshot={snapshot} />, snapshot);
   }
   if (snapshot?.game === 'golf' && snapshot.phase === 'final') {
-    return <GolfRoomFinal snapshot={snapshot} />;
+    return withDock(<GolfRoomFinal snapshot={snapshot} />, snapshot);
   }
 
   if (snapshot?.game === 'foxshot' && snapshot.phase === 'lobby') {
@@ -349,13 +359,13 @@ function RoomPageInner({ code, game = 'color' }: { code?: string; game?: RoomGam
     return <PingRoomPlay snapshot={snapshot} />;
   }
   if (snapshot?.game === 'pingpong' && snapshot.phase === 'final') {
-    return <PingRoomFinal snapshot={snapshot} />;
+    return withDock(<PingRoomFinal snapshot={snapshot} />, snapshot);
   }
   if (snapshot?.game === 'atravessa' && snapshot.phase === 'final') {
-    return <AtravessaRoomFinalPage snapshot={snapshot} />;
+    return withDock(<AtravessaRoomFinalPage snapshot={snapshot} />, snapshot);
   }
   if (snapshot?.game === 'desmorona' && snapshot.phase === 'final') {
-    return <DesmoronaRoomFinal snapshot={snapshot} />;
+    return withDock(<DesmoronaRoomFinal snapshot={snapshot} />, snapshot);
   }
   if (snapshot?.game === 'bola' && (snapshot.phase === 'play' || snapshot.phase === 'final')) {
     return <BolaRoomPlay snapshot={snapshot} />;

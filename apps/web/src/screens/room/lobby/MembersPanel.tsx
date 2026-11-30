@@ -40,13 +40,13 @@ function PlayerTile({
   index,
   me,
   fur,
-  canKick,
+  snapshot,
 }: {
   m: RoomMember;
   index: number;
   me: string | undefined;
   fur: string | undefined;
-  canKick: boolean;
+  snapshot: RoomSnapshot;
 }) {
   const isMe = m.id === me;
   const viewerIsGuest = useAuth((s) => s.user === null);
@@ -91,19 +91,7 @@ function PlayerTile({
       {!isMe && (
         <button type="button" className="lb3-hit" aria-label={`Abrir o cartão de ${m.guest ? m.username : at(m.username)}`} data-sfx="tab" data-testid="tile-open" onClick={() => setCard(true)} />
       )}
-      {card && (
-        <PlayerCard
-          m={m}
-          relation={rel}
-          fur={furColor}
-          canKick={canKick}
-          onKick={() => {
-            sendRoom('kick', { id: m.id });
-            setCard(false);
-          }}
-          onClose={() => setCard(false)}
-        />
-      )}
+      {card && <PlayerCard m={m} snapshot={snapshot} me={me} relation={rel} fur={furColor} onClose={() => setCard(false)} />}
     </li>
   );
 }
@@ -162,12 +150,12 @@ function ColorPicker({ snapshot, me }: { snapshot: RoomSnapshot; me: string | un
 export function MembersPanel({
   snapshot,
   me,
-  canKick,
   onInvite,
 }: {
   snapshot: RoomSnapshot;
   me: string | undefined;
-  canKick: boolean;
+  /** (mantido por compatibilidade: quem pode tirar alguém é decidido no cartão, pelo líder da sala) */
+  canKick?: boolean;
   onInvite: () => void;
 }) {
   const colored =
@@ -191,7 +179,7 @@ export function MembersPanel({
             index={i}
             me={me}
             fur={colored ? colors[m.id] : undefined}
-            canKick={canKick}
+            snapshot={snapshot}
           />
         ))}
         {Array.from({ length: emptyShown }, (_, i) => (

@@ -3,6 +3,7 @@ import {
   markChatRead,
   muteMember,
   sendChat,
+  sendTyping,
   useRoom,
   type RoomSnapshot,
   at,
@@ -11,6 +12,29 @@ import {
 import './chat.css';
 
 const MAX = 200;
+
+/** O texto da mensagem com as marcações @apelido destacadas (a minha com mais força). */
+function withMentions(text: string, members: RoomSnapshot['members'], meId: string | undefined) {
+  const names = new Map(members.map((m) => [m.username.toLowerCase(), m.id]));
+  return text.split(/(@[\p{L}\p{N}_.-]+)/u).map((part, i) => {
+    if (!part.startsWith('@')) return part;
+    const id = names.get(part.slice(1).toLowerCase());
+    if (!id) return part;
+    return (
+      <mark key={i} className={`ch-at${id === meId ? ' me' : ''}`}>
+        {part}
+      </mark>
+    );
+  });
+}
+
+/** "Ana está digitando…" / "Ana e Bia estão digitando…" / "Várias pessoas estão digitando…" */
+function typingText(names: string[]) {
+  if (names.length === 0) return '';
+  if (names.length === 1) return `${names[0]} está digitando…`;
+  if (names.length === 2) return `${names[0]} e ${names[1]} estão digitando…`;
+  return 'Várias pessoas estão digitando…';
+}
 
 const time = (at: number) =>
   new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -28,10 +52,15 @@ export function ChatPanel({
   colorOf?: (userId: string) => string | null;
 }) {
   const me = useMeId();
-  const messages = useRoom((s) => s.chat);
+  const all = useRoom((s) => s.chat);
+  const silencedByMe = useRoom((s) => s.silenced);
+  const messages = all.filter((m) => !silencedByMe.includes(m.userId));
   const error = useRoom((s) => s.message);
   const [text, setText] = useState('');
+  const typing = useRoom((s) => s.typing);
+  const [, force] = useState(0);
   const list = useRef<HTMLUListElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const isHost = snapshot.hostId === me;
   const open = snapshot.chat.open;
   const silenced = !!me && snapshot.chat.muted.includes(me);
@@ -60,6 +89,28 @@ export function ChatPanel({
     if (!el) return;
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     if (stick.current) setAway(false);
+  };
+
+  // o aviso de "digitando" vence sozinho: relê o relógio a cada segundo enquanto houver alguém
+  const typers = Object.entries(typing).filter(([id, until]) => id !== me && until > Date.now());
+  useEffect(() => {
+    if (Object.keys(typing).length === 0) return undefined;
+    const i = window.setInterval(() => force((n) => n + 1), 1000);
+    return () => window.clearInterval(i);
+  }, [typing]);
+  const typerNames = typers.map(([id]) => at(snapshot.members.find((m) => m.id === id)?.username ?? '')).filter(Boolean);
+
+  // @: sugere quem está na sala enquanto a pessoa digita o apelido no fim do texto
+  const tag = /(^|\s)@([\p{L}\p{N}_.-]*)$/u.exec(text);
+  const suggestions = tag
+    ? snapshot.members
+        .filter((m) => m.id !== me && m.username.toLowerCase().startsWith(tag[2]!.toLowerCase()))
+        .slice(0, 5)
+    : [];
+  const pick = (username: string) => {
+    if (!tag) return;
+    setText(text.slice(0, text.length - tag[2]!.length - 1) + `@${username} `);
+    input.current?.focus();
   };
 
   const submit = (e: FormEvent) => {
@@ -116,7 +167,7 @@ export function ChatPanel({
                   )}
                 </div>
               )}
-              <p>{m.text}</p>
+              <p>{withMentions(m.text, snapshot.members, me)}</p>
             </li>
           );
         })}
@@ -131,12 +182,32 @@ export function ChatPanel({
           {error}
         </p>
       )}
+      {typerNames.length > 0 && (
+        <p className="ch-typing mono" aria-live="polite" data-testid="chat-typing">
+          {typingText(typerNames)}
+        </p>
+      )}
+      {suggestions.length > 0 && (
+        <ul className="ch-sug" role="listbox" aria-label="Marcar alguém" data-testid="chat-mentions">
+          {suggestions.map((m) => (
+            <li key={m.id}>
+              <button type="button" role="option" aria-selected="false" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(m.username)}>
+                @{m.username}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <form className="ch-form" onSubmit={submit}>
         <input
+          ref={input}
           className="ch-input"
           value={text}
           maxLength={MAX}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (e.target.value.trim()) sendTyping();
+          }}
           placeholder={
             silenced
               ? 'O líder silenciou você'

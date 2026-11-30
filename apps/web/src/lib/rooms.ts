@@ -100,6 +100,8 @@ export interface ChatMessage {
   username: string;
   text: string;
   at: number;
+  /** Quem foi marcado com @ na mensagem (ids). */
+  mentions?: string[];
 }
 
 /** Corrida do Ecooo: a sequência e quem ainda está na disputa. */
@@ -328,6 +330,8 @@ export interface RoomSnapshot {
   settings: RoomSettings;
   maxPlayers: number;
   members: RoomMember[];
+  /** Quem está assistindo a sala (não ocupa vaga, não pontua). */
+  spectators?: { id: string; username: string }[];
   round: {
     index: number;
     total: number;
@@ -410,8 +414,14 @@ interface RoomState {
   /** De qual jogo era a última sala: ao sair, a pessoa volta para a página dele. */
   lastGame: RoomGame | null;
   chat: ChatMessage[];
-  /** Mensagens de outras pessoas que ainda não vi (chat fechado). */
+  /** Mensagens de outras pessoas que ainda não vi (chat fechado). Avisos da sala não contam. */
   unread: number;
+  /** Quantas dessas me marcaram com @. */
+  unreadMentions: number;
+  /** Quem está digitando agora (id → até quando vale o aviso, em ms do aparelho). */
+  typing: Record<string, number>;
+  /** Quem eu silenciei só para mim nesta sala (some o chat da pessoa; ninguém mais é afetado). */
+  silenced: string[];
   /** Aviso rápido da sala (alguém saiu): some sozinho. */
   notice: { text: string; id: number } | null;
 }
@@ -425,6 +435,9 @@ export const useRoom = create<RoomState>(() => ({
   lastGame: null,
   chat: [],
   unread: 0,
+  unreadMentions: 0,
+  typing: {},
+  silenced: [],
   notice: null,
 }));
 
@@ -645,12 +658,49 @@ function attach(r: Room) {
   ] as const)
     r.onMessage(type, (m: unknown) => live[type].forEach((fn) => fn(m)));
   r.onMessage('chat', (m: ChatMessage) =>
-    useRoom.setState((s) => ({
-      chat: [...s.chat, m].slice(-50),
-      unread: s.unread + (m.userId === useAuth.getState().user?.id ? 0 : 1),
-    })),
+    useRoom.setState((s) => {
+      const meId = s.snapshot?.me ?? useAuth.getState().user?.id;
+      // aviso da sala e mensagem minha não contam como "não lida"; a de quem escreveu para de "digitar"
+      const counts = m.userId !== 'system' && m.userId !== meId && !s.silenced.includes(m.userId);
+      const typing = Object.fromEntries(Object.entries(s.typing).filter(([id]) => id !== m.userId));
+      return {
+        chat: [...s.chat, m].slice(-50),
+        unread: s.unread + (counts ? 1 : 0),
+        unreadMentions: s.unreadMentions + (counts && meId && m.mentions?.includes(meId) ? 1 : 0),
+        typing,
+      };
+    }),
   );
-  r.onMessage('chatHistory', (list: ChatMessage[]) => set({ chat: list, unread: 0 }));
+  r.onMessage('chatHistory', (list: ChatMessage[]) => set({ chat: list, unread: 0, unreadMentions: 0, typing: {} }));
+  r.onMessage('typing', (m: { id?: unknown }) => {
+    if (typeof m?.id !== 'string') return;
+    const id = m.id;
+    useRoom.setState((s) => ({ typing: { ...s.typing, [id]: Date.now() + 3500 } }));
+    // some sozinho se a pessoa parar sem enviar
+    setTimeout(() => {
+      const s = useRoom.getState();
+      if (s.typing[id] && s.typing[id]! <= Date.now()) {
+        useRoom.setState({ typing: Object.fromEntries(Object.entries(s.typing).filter(([k]) => k !== id)) });
+      }
+    }, 3600);
+  });
+  r.onMessage(
+    'invitedMany',
+    (m: { results?: { username: string; ok: boolean; error?: string }[] }) => {
+      const ok = (m.results ?? []).filter((x) => x.ok).map((x) => x.username);
+      const failed = (m.results ?? []).filter((x) => !x.ok);
+      const s = useRoom.getState();
+      set({
+        invited: [...new Set([...s.invited, ...ok])],
+        invitedEver: [...new Set([...s.invitedEver, ...ok])],
+        message: failed.length ? failed.map((f) => `@${f.username}: ${f.error ?? 'não deu'}`).join(' · ') : '',
+      });
+      setTimeout(() => {
+        if (room !== r) return;
+        set({ invited: useRoom.getState().invited.filter((u) => !ok.includes(u)) });
+      }, INVITE_COOLDOWN_MS);
+    },
+  );
   r.onMessage('notice', (m: { text?: unknown }) => {
     if (typeof m?.text === 'string') showNotice(m.text);
   });
@@ -673,7 +723,7 @@ function attach(r: Room) {
     if (room !== r) return;
     // 4000: saí por conta própria; 4001: fui expulso; 4002: entrei por outro aparelho.
     if (code === 4000) return finish('');
-    if (code === 4001) return finish('Você foi removido da sala.');
+    if (code === 4001) return finish('O líder tirou você da sala.');
     if (code === 4002) return finish('Você entrou nessa sala por outro aparelho.');
     // 4003: o líder encerrou a sala (chega junto do aviso `closed`, e vale se o aviso se perder)
     if (code === 4003) return finish('A sala foi encerrada pelo líder.');
@@ -745,6 +795,9 @@ function finish(message: string, voluntary = false) {
     notice: null,
     chat: [],
     unread: 0,
+    unreadMentions: 0,
+    typing: {},
+    silenced: [],
   });
   // Saída da pessoa: o registro do servidor só é confirmado depois do HTTP de saída (`leaveRoom`).
   onRoomGone?.(false);
@@ -932,6 +985,25 @@ export function inviteFriend(username: string) {
   sendRoom('invite', { username });
 }
 
+/** Convida vários amigos de uma vez (até 7): cada um volta com o seu resultado. */
+export function inviteFriends(usernames: string[]) {
+  sendRoom('invites', { usernames });
+}
+
+/** Líder: passa a liderança para outra pessoa conectada. */
+export function transferHost(id: string) {
+  sendRoom('host', { id });
+}
+
+let lastTypingSent = 0;
+/** Avisa a sala que estou digitando (no máximo uma vez a cada 1,5 s). */
+export function sendTyping() {
+  const t = Date.now();
+  if (t - lastTypingSent < 1500) return;
+  lastTypingSent = t;
+  room?.send('typing');
+}
+
 /** Líder: encerra a sala e tira todo mundo dela. */
 export function closeRoom() {
   sendRoom('close');
@@ -941,13 +1013,20 @@ export function sendChat(text: string) {
   sendRoom('chat', { text });
 }
 
+/** Silencia (ou volta a ouvir) alguém só para mim, até eu sair da sala. */
+export function toggleSilence(id: string) {
+  const s = useRoom.getState();
+  set({ silenced: s.silenced.includes(id) ? s.silenced.filter((x) => x !== id) : [...s.silenced, id] });
+}
+
 /** Líder: silencia ou libera alguém no chat. */
 export function muteMember(id: string) {
   sendRoom('mute', { id });
 }
 
 export function markChatRead() {
-  if (useRoom.getState().unread) set({ unread: 0 });
+  const s = useRoom.getState();
+  if (s.unread || s.unreadMentions) set({ unread: 0, unreadMentions: 0 });
 }
 
 /** Mensagem que não limpa o aviso da tela nem mexe no estado (o analógico, muitas vezes por segundo). */

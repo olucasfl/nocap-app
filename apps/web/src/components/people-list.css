@@ -1,0 +1,71 @@
+/* Lista única de pessoas (spec 091): linhas de 56 px, toque na linha inteira abre o cartão */
+.pl-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pl-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 6px 10px;
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+}
+.pl-row.me {
+  background: var(--yellow);
+  color: var(--on-accent);
+}
+.pl-row.off {
+  opacity: 0.55;
+}
+.pl-fox {
+  flex: none;
+  width: 44px;
+  height: 38px;
+}
+.pl-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pl-name {
+  font: 900 16px/1.15 var(--font-display);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-sub {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pl-row.me .pl-sub {
+  color: inherit;
+}
+.pl-hit {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+.pl-hit:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.pl-watch {
+  margin: 10px 2px 0;
+  font-size: 12px;
+  color: var(--muted);
+}

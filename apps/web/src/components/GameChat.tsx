@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ChatPanel } from '@/components/Chat';
 import { useGameChat } from '@/lib/game-chat-state';
 import { BOL_TEAM_COLORS } from '@nocap/games';
-import { at, useRoom, type ChatMessage, type RoomSnapshot } from '@/lib/rooms';
+import { PeopleList } from '@/components/PeopleList';
+import { at, useMeId, useRoom, type ChatMessage, type RoomSnapshot } from '@/lib/rooms';
 import './game-chat.css';
 
 /** Quanto tempo uma mensagem nova fica à vista (ms) antes de sumir. */
@@ -100,6 +101,36 @@ function useChatToasts(open: boolean, byUnread = false): ChatMessage[] {
 }
 
 const count = (n: number) => (n > 99 ? '99+' : String(n));
+
+/**
+ * O corpo da folha da sala (spec 091): duas abas, a conversa e as pessoas (cartão, tirar da sala, passar a liderança,
+ * silenciar). É o mesmo no chat da partida e no botão da sala.
+ */
+function ChatPeopleTabs({ snapshot }: { snapshot: RoomSnapshot }) {
+  const unread = useRoom((s) => s.unread);
+  const mentions = useRoom((s) => s.unreadMentions);
+  const me = useMeId();
+  const [tab, setTab] = useState<'chat' | 'people'>('chat');
+  return (
+    <>
+      <div className="gc-tabs" role="tablist" aria-label="Sala">
+        <button type="button" role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} data-testid="dock-tab-chat" onClick={() => setTab('chat')}>
+          Chat{unread > 0 && tab !== 'chat' ? ` · ${mentions > 0 ? '@' + mentions : count(unread)}` : ''}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'people'} className={tab === 'people' ? 'on' : ''} data-testid="dock-tab-people" onClick={() => setTab('people')}>
+          Pessoas · {snapshot.members.length}
+        </button>
+      </div>
+      {tab === 'chat' ? (
+        <ChatPanel snapshot={snapshot} autoFocus colorOf={(id) => chatColor(snapshot, id)} />
+      ) : (
+        <div className="gc-people">
+          <PeopleList snapshot={snapshot} me={me} />
+        </div>
+      )}
+    </>
+  );
+}
 
 /**
  * Chat por cima da partida (Fut Fox, Desmorona! e Atravessa! em sala). Fechado é só um botão com o número de mensagens
@@ -247,7 +278,7 @@ export function GameChat({
               <kbd className="gc-key gc-hide-touch">Esc</kbd>
             </button>
           </div>
-          <ChatPanel snapshot={snapshot} autoFocus colorOf={(id) => chatColor(snapshot, id)} />
+          <ChatPeopleTabs snapshot={snapshot} />
         </div>
       )}
     </>
@@ -260,6 +291,7 @@ export function GameChat({
  */
 export function RoomChatDock({ snapshot }: { snapshot: RoomSnapshot }) {
   const unread = useRoom((s) => s.unread);
+  const mentions = useRoom((s) => s.unreadMentions);
   const [open, setOpen] = useState(false);
   const shown = useChatToasts(open, true);
 
@@ -285,7 +317,7 @@ export function RoomChatDock({ snapshot }: { snapshot: RoomSnapshot }) {
           onClick={() => setOpen((v) => !v)}
         >
           <IcChat size={26} />
-          {unread > 0 && !open && <b className="gc-count mono">{count(unread)}</b>}
+          {unread > 0 && !open && <b className="gc-count mono">{mentions > 0 ? '@' : count(unread)}</b>}
         </button>
         {!open && shown.length > 0 && (
           <ul className="gc-toasts" aria-live="polite">
@@ -326,7 +358,7 @@ export function RoomChatDock({ snapshot }: { snapshot: RoomSnapshot }) {
               </svg>
             </button>
           </div>
-          <ChatPanel snapshot={snapshot} autoFocus colorOf={(id) => chatColor(snapshot, id)} />
+          <ChatPeopleTabs snapshot={snapshot} />
         </div>
       )}
     </>
