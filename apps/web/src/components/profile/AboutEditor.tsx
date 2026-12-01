@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ApiError } from '@/lib/api-client';
 import { AVATAR_COLORS, BIO_MAX, FAVORITE_GAMES, saveMyProfile, type MyProfile } from '@/lib/profile';
 import './profile-v2.css';
 
@@ -31,7 +32,16 @@ export function AboutEditor({ initial, onClose }: { initial: MyProfile; onClose:
       await queryClient.invalidateQueries({ queryKey: ['my-profile'] });
       onClose();
     },
-    onError: () => setError('Não deu para salvar agora. Tente de novo.'),
+    onError: (e) =>
+      setError(
+        e instanceof ApiError && e.status === 404
+          ? 'O servidor ainda não tem esta função (404). Ele precisa ser atualizado.'
+          : e instanceof ApiError && e.status === 401
+            ? 'Sua sessão expirou. Entre de novo para salvar.'
+            : e instanceof ApiError && e.status === 503
+              ? 'O banco de dados está fora do ar agora (503). Tente daqui a pouco.'
+              : `Não deu para salvar agora${e instanceof ApiError ? ` (erro ${e.status})` : ''}. Tente de novo.`,
+      ),
   });
   return createPortal(
     <div className="pfv-edit-backdrop" onClick={onClose}>
