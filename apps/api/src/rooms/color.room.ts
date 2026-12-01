@@ -389,7 +389,7 @@ export class ColorRoom extends Room {
 
   /** Todo mundo que ficou vê quem saiu (na conversa e num aviso rápido na tela). */
   /** Erro de regra para um jogador: o texto (pt-BR) e o código estável (`RoomErrorCode`). */
-  private fail(c: Client, what: string | RoomError, code?: RoomErrorCode) {
+  fail(c: Client, what: string | RoomError, code?: RoomErrorCode) {
     const message = typeof what === 'string' ? what : what.message;
     c.send('error', message);
     c.send('errorCode', typeof what === 'string' ? (code ?? roomErrorCodeOf(message)) : what.code);
