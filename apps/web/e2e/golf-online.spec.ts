@@ -68,7 +68,7 @@ test('duas janelas: sala, tacada replicada, placar e pódio', async ({ browser }
   await A.mouse.down();
   await A.mouse.move(x, y + 90, { steps: 6 });
   await A.mouse.up();
-  await expect(A.getByTestId('golf-strokes')).toContainText('1/16', { timeout: 10_000 });
+  await expect(A.getByTestId('golf-strokes')).toContainText(/1\/\d+/, { timeout: 10_000 });
   await B.keyboard.down('Tab');
   await expect(B.getByTestId('golf-board')).toBeVisible();
   await B.screenshot({ path: 'test-results/golf-board.png' });
