@@ -2,7 +2,6 @@ import {
   GOLF_BALL_DEFAULT,
   GOLF_CLEARED_MS,
   GOLF_DT,
-  GOLF_FAIL_STROKES,
   GOLF_HOLE_SECONDS,
   GOLF_INTRO_MS,
   GOLF_ROOM_DEFAULTS,
@@ -10,7 +9,9 @@ import {
   GOLF_ROOM_MAX,
   GOLF_ROOM_TIERS,
   GolfHoleSim,
+  golfFailStrokes,
   golfParOf,
+  golfStrokeLimit,
   golfPickLevels,
   golfScoreName,
   golfServerLevel,
@@ -151,7 +152,7 @@ export class GolfRoomEngine extends ColorRoomEngine {
   private startHole() {
     const level = this.levels[this.holeIdx]!;
     const ids = [...this.slots.keys()].filter((id) => this.members.get(id)?.connected !== false);
-    this.sim = new GolfHoleSim(golfServerLevel(level), ids, { collide: this.cfg.collide, seconds: this.cfg.seconds });
+    this.sim = new GolfHoleSim(golfServerLevel(level), ids, { collide: this.cfg.collide, seconds: this.cfg.seconds, limit: golfStrokeLimit(level) });
     this.simAt = this.gnow();
     this.acc = 0;
     this.lastStatusSig = '';
@@ -186,8 +187,8 @@ export class GolfRoomEngine extends ColorRoomEngine {
     // quem estava fora deste buraco (entrou depois ou caiu antes) conta o máximo
     for (const id of this.slots.keys()) {
       if (!row.rows[id]) {
-        row.rows[id] = { s: GOLF_FAIL_STROKES, h: false };
-        this.scoreSum.set(id, (this.scoreSum.get(id) ?? 0) + GOLF_FAIL_STROKES);
+        row.rows[id] = { s: golfFailStrokes(level), h: false };
+        this.scoreSum.set(id, (this.scoreSum.get(id) ?? 0) + golfFailStrokes(level));
       }
     }
     this.results.push(row);
@@ -329,6 +330,7 @@ export class GolfRoomEngine extends ColorRoomEngine {
         hole: started ? this.holeIdx : 0,
         level: level ?? null,
         par: level ? golfParOf(level) : null,
+        limit: level ? golfStrokeLimit(level) : null,
         stage: started ? this.stage : null,
         stageEndsAt: started ? this.stageEndsAt : null,
         seconds: this.cfg.seconds,

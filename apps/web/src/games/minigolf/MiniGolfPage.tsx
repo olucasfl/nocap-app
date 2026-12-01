@@ -5,7 +5,7 @@ import {
   GOLF_LEVELS,
   GOLF_SCORE_LABEL,
   GOLF_TIER_LABEL,
-  GOLF_STROKE_LIMIT,
+  golfStrokeLimit,
   golfCountedStrokes,
   golfHit,
   golfNewBall,
@@ -119,7 +119,7 @@ export function MiniGolfPage() {
         setPhase('result');
         setProgress(null);
         const name = golfScoreName(st.strokes, golfParOf(fase), holed);
-        const counted = golfCountedStrokes(st.strokes, holed);
+        const counted = golfCountedStrokes(st.strokes, holed, fase);
         const prev = loadBest()[fase] ?? null;
         const record = holed && (prev === null || counted < prev);
         if (record) setBests(saveBest(fase, counted));
@@ -315,7 +315,7 @@ export function MiniGolfPage() {
           if (st.phase === 'roll' && !ball.moving) {
             st.stoppedFor += GOLF_DT;
             if (st.stoppedFor > 0.15) {
-              if (st.strokes >= GOLF_STROKE_LIMIT) finish(false);
+              if (st.strokes >= golfStrokeLimit(fase)) finish(false);
               else toAim();
             }
           }
@@ -373,7 +373,7 @@ export function MiniGolfPage() {
         <div className="sp" />
         <div className="mg-hud" style={{ position: 'static', textAlign: 'center' }} data-testid="mg-strokes">
           <div className="mg-kick">Tacadas</div>
-          <div className="n">{strokes}<small>/{GOLF_STROKE_LIMIT}</small></div>
+          <div className="n">{strokes}<small>/{golfStrokeLimit(fase)}</small></div>
         </div>
         <button type="button" className="mg-pill ghost" onClick={() => void navigate({ to: '/minigolf/fases' })} data-testid="mg-levels">Fases</button>
         <button type="button" className="mg-pill ghost" onClick={() => void navigate({ to: '/minigolf' })} data-testid="mg-menu">Menu</button>
@@ -393,7 +393,7 @@ export function MiniGolfPage() {
         <div className="mg-score" data-testid="mg-result">
           <div style={{ display: 'flex', gap: 10 }}>
             <span className="mg-tag">Fase {fase} · {GOLF_TIER_LABEL[golfTierOf(fase)]} · Par {par}</span>
-            <span className="mg-tag">{result.holed ? `${result.strokes} ${result.strokes === 1 ? 'tacada' : 'tacadas'}` : `Conta ${golfCountedStrokes(result.strokes, false)}`}</span>
+            <span className="mg-tag">{result.holed ? `${result.strokes} ${result.strokes === 1 ? 'tacada' : 'tacadas'}` : `Conta ${golfCountedStrokes(result.strokes, false, fase)}`}</span>
             {result.record && <span className="mg-tag mg-ace">Novo recorde</span>}
           </div>
           <h1 className={`mg-disp ${nameClass(result.name)}`}>{GOLF_SCORE_LABEL[result.name]}</h1>

@@ -1,5 +1,5 @@
 import { createRng } from '../core/rng';
-import { GOLF_LEVELS, GOLF_FAIL_STROKES, GOLF_STROKE_LIMIT, GOLF_TIERS, golfCountedStrokes, type GolfTier } from './rules';
+import { GOLF_LEVELS, GOLF_STROKE_LIMIT, GOLF_TIERS, golfCountedStrokes, type GolfTier } from './rules';
 import { GOLF_BALL_RADIUS, GOLF_DT, GolfLevel, golfHit, golfNewBall, golfStep, type GolfBall, type GolfLevelData, type V3 } from './physics';
 
 /** Mini Golf online (spec 082): constantes, sorteio das fases e a simulação de um buraco com várias bolas. */
@@ -11,6 +11,8 @@ export const GOLF_CLEARED_MS = 6500;
 export const GOLF_ROOM_HOLES = [3, 6, 9, 12, 18, 25] as const;
 export const GOLF_ROOM_TIERS = ['mix', 'easy', 'medium', 'hard'] as const;
 export type GolfRoomTier = (typeof GOLF_ROOM_TIERS)[number];
+/** Depois que alguém encaça, os outros têm só mais este tempo (s) para terminar o buraco. */
+export const GOLF_LAST_CALL_S = 60;
 export const GOLF_ROOM_DEFAULTS = { holes: 9, tier: 'mix' as GolfRoomTier, seconds: 180, collide: true };
 
 /**
@@ -96,12 +98,17 @@ export class GolfHoleSim {
   t = 0;
   readonly players = new Map<string, GolfPlayer>();
   events: GolfEvent[] = [];
+  /** Quando (relógio do buraco) o primeiro encaçapou; abre a contagem final dos outros. */
+  private firstHoledAt: number | null = null;
+  /** Máximo de tacadas deste buraco (cada fase tem o seu). */
+  readonly limit: number;
 
   constructor(
     data: GolfLevelData,
     ids: string[],
-    readonly opts: { collide: boolean; seconds: number },
+    readonly opts: { collide: boolean; seconds: number; limit?: number },
   ) {
+    this.limit = opts.limit ?? GOLF_STROKE_LIMIT;
     this.level = new GolfLevel(data);
     for (const id of ids) {
       const ball = golfNewBall(data);
@@ -112,7 +119,7 @@ export class GolfHoleSim {
   /** A tacada de `id`. Só vale com a bola parada, no buraco ainda aberto e abaixo do limite. */
   shoot(id: string, dir: [number, number], power: number): boolean {
     const p = this.players.get(id);
-    if (!p || p.status !== 'aim' || p.ball.moving || p.strokes >= GOLF_STROKE_LIMIT) return false;
+    if (!p || p.status !== 'aim' || p.ball.moving || p.strokes >= this.limit) return false;
     if (!Number.isFinite(dir[0]) || !Number.isFinite(dir[1]) || !Number.isFinite(power)) return false;
     if (Math.hypot(dir[0], dir[1]) < 1e-6) return false;
     const pw = Math.max(0, Math.min(1, power));
@@ -161,6 +168,7 @@ export class GolfHoleSim {
       if (b.inHole && p.status === 'roll' && b.holeTime === dt) this.events.push({ type: 'drop', id: p.id });
       if (b.holed) {
         p.status = 'holed';
+        this.firstHoledAt ??= this.t;
         b.moving = false;
         b.vel = [0, 0, 0];
         this.events.push({ type: 'holed', id: p.id, strokes: p.strokes });
@@ -185,7 +193,7 @@ export class GolfHoleSim {
       if (p.status === 'roll' && !b.moving) {
         p.stoppedFor += dt;
         if (p.stoppedFor > 0.15) {
-          if (p.strokes >= GOLF_STROKE_LIMIT) this.fail(p);
+          if (p.strokes >= this.limit) this.fail(p);
           else {
             p.status = 'aim';
             p.start = [...b.pos] as V3;
@@ -203,12 +211,13 @@ export class GolfHoleSim {
           if (f > 0.6) this.events.push({ type: 'clack', id: a.id, v: f });
         }
     }
-    if (this.t >= this.opts.seconds) for (const p of this.players.values()) if (p.status === 'aim' || p.status === 'roll') this.fail(p);
+    const over = this.t >= this.opts.seconds || (this.firstHoledAt !== null && this.t - this.firstHoledAt >= GOLF_LAST_CALL_S);
+    if (over) for (const p of this.players.values()) if (p.status === 'aim' || p.status === 'roll') this.fail(p);
   }
 
   /** Quanto cada um somou neste buraco (quem não encaçapou conta o limite mais 2). */
   counted(id: string): number {
     const p = this.players.get(id);
-    return p ? golfCountedStrokes(p.strokes, p.status === 'holed') : GOLF_FAIL_STROKES;
+    return golfCountedStrokes(p?.strokes ?? 0, p?.status === 'holed', undefined, this.limit);
   }
 }

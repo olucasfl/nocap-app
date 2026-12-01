@@ -183,6 +183,8 @@ export interface GolfRoomState {
   hole: number;
   level: number | null;
   par: number | null;
+  /** Máximo de tacadas deste buraco. */
+  limit?: number | null;
   stage: 'intro' | 'play' | 'cleared' | null;
   stageEndsAt: number | null;
   seconds: number;

@@ -5,7 +5,7 @@ import {
   GOLF_SCORE_LABEL,
   GOLF_STROKE_LIMIT,
   GOLF_ROOM_DEFAULTS,
-  GolfPredictWorld,
+  GolfNetWorld,
   golfCycleWatch,
   golfPickWatch,
   golfWatchList,
@@ -114,16 +114,21 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
 
   // minha bola entrou (ou acabaram as tacadas): cena de resultado e depois vira espectador. Só dispara na virada de estado
   // durante o jogo, não ao abrir a tela já com a bola no buraco.
+  const celeTimer = useRef(0);
   const prevMine = useRef<{ hole: number; st: number } | null>(null);
   useEffect(() => {
     const st = info.status[me] ?? 0;
     const prev = prevMine.current;
     prevMine.current = { hole: info.hole, st };
     if (info.stage !== 'play') {
+      if (celeTimer.current) window.clearTimeout(celeTimer.current);
+      celeTimer.current = 0;
       setCele(null);
       return;
     }
     if (!prev || prev.hole !== info.hole) {
+      if (celeTimer.current) window.clearTimeout(celeTimer.current);
+      celeTimer.current = 0;
       setCele(null);
       return;
     }
@@ -132,10 +137,21 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
       const name = st === 2 && info.par ? golfScoreName(strokes, info.par, true) : null;
       if (name) golfSfx.score(name);
       setCele({ kind: st === 2 ? 'holed' : 'failed', name, strokes });
-      const t = window.setTimeout(() => setCele(null), 3000);
-      return () => window.clearTimeout(t);
+      // o relógio NÃO pode morrer quando o estado muda de novo (a sala republica o tempo todo): antes ele era cancelado e a
+      // cena "Acertou!" ficava para sempre, sem passar a assistir
+      if (celeTimer.current) window.clearTimeout(celeTimer.current);
+      celeTimer.current = window.setTimeout(() => {
+        celeTimer.current = 0;
+        setCele(null);
+      }, 3000);
     }
   }, [info.status, info.stage, info.hole, info.strokes, info.par, me]);
+  useEffect(
+    () => () => {
+      if (celeTimer.current) window.clearTimeout(celeTimer.current);
+    },
+    [],
+  );
 
   const level = info.level;
   const hole = info.hole;
@@ -168,7 +184,7 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
       setLoading(false);
 
       // o mundo do buraco aqui: a mesma física do servidor para todas as bolas, corrigida pelos quadros dele
-      const world = new GolfPredictWorld(lv, (snapRef.current.settings as { collide?: boolean } | undefined)?.collide ?? GOLF_ROOM_DEFAULTS.collide);
+      const world = new GolfNetWorld(lv, (snapRef.current.settings as { collide?: boolean } | undefined)?.collide ?? GOLF_ROOM_DEFAULTS.collide);
       // relógio da fase: hora do quadro mais a idade dele (pelo relógio sincronizado com o servidor), andando em tempo real
       let hc: { t: number; at: number } | null = null;
       const holeNow = (now: number) => (hc ? hc.t + (now - hc.at) / 1000 : 0);
@@ -220,7 +236,7 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
         const slot = infoRef.current.slots[me];
         return slot !== undefined && world.has(slot) ? world.status(slot) : (infoRef.current.status[me] ?? 0);
       };
-      const canAim = () => !watcherRef.current && infoRef.current.stage === 'play' && !world.predicting(infoRef.current.slots[me] ?? -1) && myStatus() === 0 && performance.now() - lastShot > 400;
+      const canAim = () => !watcherRef.current && infoRef.current.stage === 'play' && !world.predicting(infoRef.current.slots[me] ?? -1) && myStatus() === 0 && Math.hypot(...(world.vel(infoRef.current.slots[me] ?? -1) ?? [0, 0, 0])) < 0.25 && performance.now() - lastShot > 400;
       // botão direito no meio da puxada cancela a tacada (sem bater e sem girar a câmera)
       const cancelAim = () => {
         if (!drag || right) return false;
@@ -470,7 +486,7 @@ export function GolfRoomPlay({ snapshot }: { snapshot: RoomSnapshot }) {
         {!watcher && (
           <div className="mg-hud" style={{ position: 'static', textAlign: 'center' }} data-testid="golf-strokes">
             <div className="mg-kick">Tacadas</div>
-            <div className="n">{info.strokes[me] ?? 0}<small>/{GOLF_STROKE_LIMIT}</small></div>
+            <div className="n">{info.strokes[me] ?? 0}<small>/{info.limit ?? GOLF_STROKE_LIMIT}</small></div>
           </div>
         )}
         <button type="button" className="mg-pill ghost" onClick={() => setBoard((b) => !b)} data-testid="golf-board-btn">Placar</button>
