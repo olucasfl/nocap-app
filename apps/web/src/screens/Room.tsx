@@ -125,6 +125,7 @@ function Entry({
 }) {
   const [code, setCode] = useState(initialCode ?? '');
   const message = useRoom((s) => s.message);
+  const messageCode = useRoom((s) => s.messageCode);
 
   const join = (e: FormEvent) => {
     e.preventDefault();
@@ -153,7 +154,7 @@ function Entry({
           {entry.error || message}
         </p>
       )}
-      <WatchOffer error={entry.error || message} code={code || initialCode || ''} busy={entry.busy} onWatch={(c) => void entry.watch(c)} />
+      <WatchOffer error={entry.error || message} errorCode={entry.error ? entry.errorCode : messageCode || undefined} code={code || initialCode || ''} busy={entry.busy} onWatch={(c) => void entry.watch(c)} />
       <div className="rm-choices">
         <section className="rm-choice">
           <h2>Criar uma sala</h2>

@@ -95,7 +95,7 @@ export function InviteBanner() {
   };
 
   // Sala que fechou, lotou ou começou: não tem como entrar, então só resta fechar o aviso.
-  const dead = inviteIsDead(entry.error);
+  const dead = inviteIsDead(entry.error, entry.errorCode);
   const from = current.from.username;
   const rel: CardRelation = friends.data?.friends.some((f) => f.username === from)
     ? 'friends'
@@ -131,7 +131,7 @@ export function InviteBanner() {
         <div className="invite-actions">
           {dead ? (
             <>
-              {canWatchError(entry.error) && (
+              {canWatchError(entry.error, entry.errorCode) && (
                 <button type="button" className="invite-btn" data-sfx="roomJoin" data-testid="invite-watch" disabled={entry.busy} onClick={() => void entry.watch(current.code).then((ok) => ok && gone(current.id))}>
                   {entry.busy ? 'Entrando...' : 'Assistir'}
                 </button>

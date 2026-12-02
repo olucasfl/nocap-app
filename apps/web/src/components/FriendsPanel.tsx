@@ -91,7 +91,7 @@ export function FriendsPanel({ game }: { game: RoomGameId }) {
           <button type="submit" className="btn ghost" data-sfx="roomJoin" disabled={entry.busy}>
             Entrar
           </button>
-          <WatchOffer error={entry.error} code={code} busy={entry.busy} onWatch={(c) => void entry.watch(c)} />
+          <WatchOffer error={entry.error} errorCode={entry.errorCode} code={code} busy={entry.busy} onWatch={(c) => void entry.watch(c)} />
         </form>
       </section>
       <NicknameDialog nick={entry.nick} />

@@ -6,6 +6,7 @@ import { useAuth } from './auth';
 import {
   CODE_RE,
   RoomConflictError,
+  RoomJoinError,
   createRoom,
   currentRoomCode,
   getGuestNickname,
@@ -153,7 +154,13 @@ export function useRoomEntry(opts: { resume?: boolean } = {}) {
   const leave = useLeaveRoom();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setErrorText] = useState('');
+  /** Código estável do erro de entrada (`ROOM_FULL`...), quando o servidor mandou (spec 092, item 7). */
+  const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
+  const setError = (text: string, code?: string) => {
+    setErrorText(text);
+    setErrorCode(code);
+  };
   const [conflict, setConflict] = useState<{ code: string | null } | null>(null);
   const [pending, setPending] = useState<Attempt | null>(null);
   /** Sem conta: a tentativa espera o apelido (a pessoa digita e ela segue). */
@@ -195,7 +202,7 @@ export function useRoomEntry(opts: { resume?: boolean } = {}) {
           setNickError(e.message);
           setAskNick(attempt);
         } else {
-          setError(e instanceof Error ? e.message : 'Não foi possível entrar na sala.');
+          setError(e instanceof Error ? e.message : 'Não foi possível entrar na sala.', e instanceof RoomJoinError ? e.code : undefined);
         }
         return false;
       } finally {
@@ -217,6 +224,7 @@ export function useRoomEntry(opts: { resume?: boolean } = {}) {
   return {
     busy,
     error,
+    errorCode,
     conflict,
     clearError: () => setError(''),
     create: (game: RoomGame) => run({ kind: 'create', game: asFlexRoom(game) }),
