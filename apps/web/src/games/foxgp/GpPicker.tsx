@@ -8,7 +8,9 @@ import {
   loadBest,
   loadLaps,
   loadPhysics,
+  loadLeadWeight,
   loadPowers,
+  saveLeadWeight,
   loadArcadeTrack,
   loadTrack,
   saveLaps,
@@ -61,6 +63,11 @@ export function GpPicker({
   const [physics, setPhysics] = useState<GpPhysicsMode>(() => loadPhysics());
   const [track, setTrack] = useState(() => loadTrack());
   const [powers, setPowers] = useState(() => loadPowers());
+  const [leadWeight, setLeadWeight] = useState(() => loadLeadWeight());
+  const pickLeadWeight = (on: boolean) => {
+    setLeadWeight(on);
+    saveLeadWeight(on);
+  };
   const [arcadeTrack, setArcadeTrack] = useState(() => loadArcadeTrack());
   const pickArcadeTrack = (id: string) => {
     setArcadeTrack(id);
@@ -191,6 +198,21 @@ export function GpPicker({
                     ))}
                   </div>
                 )}
+                <div className="gp-chips" role="radiogroup" aria-label="Ajuda para quem está atrás">
+                  {([true, false] as const).map((on) => (
+                    <button
+                      key={String(on)}
+                      type="button"
+                      role="radio"
+                      aria-checked={leadWeight === on}
+                      className={`gp-chip${leadWeight === on ? ' is-on' : ''}`}
+                      onClick={() => pickLeadWeight(on)}
+                      data-testid={`gp-lead-${on ? 'on' : 'off'}`}
+                    >
+                      {on ? 'Líder mais lento: ligado' : 'Líder mais lento: desligado'}
+                    </button>
+                  ))}
+                </div>
                 <TrackPreview physics="arcade" track={powers ? arcadeTrack : 'bala'} powers={powers} compact />
               </section>
             )}

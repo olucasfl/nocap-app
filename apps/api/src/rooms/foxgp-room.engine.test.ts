@@ -259,6 +259,18 @@ describe('sala do Fox GP', () => {
     expect(room.positions().map((p) => p[0])).toEqual([0, 1]);
   });
 
+  it('peso da liderança: ligado por padrão no Arcade, o líder desliga, não existe no Realista', () => {
+    const lobby = new FoxGpRoomEngine({ code: 'ABCD', now: () => 0, newSeed: () => 's' });
+    lobby.join('ana', 'ana');
+    expect(lobby.leadWeight).toBe(false); // padrão da sala é Realista
+    lobby.configure('ana', { physics: 'arcade' } as never);
+    expect(lobby.leadWeight).toBe(true);
+    expect((lobby.snapshot('ana') as unknown as { foxgp: { leadWeight: boolean } }).foxgp.leadWeight).toBe(true);
+    lobby.configure('ana', { physics: 'arcade', leadWeight: false } as never);
+    expect(lobby.leadWeight).toBe(false);
+    expect(() => lobby.configure('ana', { physics: 'arcade', leadWeight: 'sim' } as never)).toThrow();
+  });
+
   it('quem chega com a corrida andando só assiste: não entra como jogador, entra como espectador', () => {
     const { room, clock } = racing();
     expect(room.joinableInPlay).toBe(false);

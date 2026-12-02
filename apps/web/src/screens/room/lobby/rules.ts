@@ -272,6 +272,22 @@ export function rulesFor(s: RoomSnapshot): RuleDef[] {
             } as RuleDef,
           ]
         : []),
+      ...(cur === 'arcade'
+        ? [
+            {
+              id: 'leadWeight',
+              label: 'AJUDA PARA QUEM ESTÁ ATRÁS',
+              values: ['on', 'off'],
+              current: (s.settings as unknown as { leadWeight?: boolean }).leadWeight === false ? 'off' : 'on',
+              format: (v: string) => (v === 'on' ? 'Ligada' : 'Desligada'),
+              patch: (v: string) => ({ leadWeight: v === 'on' }),
+              note:
+                (s.settings as unknown as { leadWeight?: boolean }).leadWeight === false
+                  ? 'Desligada: o 1º lugar corre sem nenhuma penalidade.'
+                  : 'Ligada: o 1º lugar fica um pouco mais lento (velocidade e aceleração) quando abre muita vantagem, para a corrida ficar apertada. Aparece um aviso na tela dele.',
+            } as RuleDef,
+          ]
+        : []),
       ...(cur === 'real'
         ? [
             {
