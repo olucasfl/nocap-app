@@ -238,6 +238,8 @@ export function mergeProfile(old: StoredProfile | undefined, next: ProfileInput)
 
 type StoredPrefs = PrefsInput & {
   profile?: StoredProfile;
+  /** Preferências de notificação push (spec 092): guardadas por `PushService`, preservadas aqui. */
+  push?: unknown;
   blocksRun?: BlocksRun;
   gp?: GpSaved;
   golf?: GolfSaved;
@@ -259,6 +261,7 @@ export function keepBlocksRun(existing: StoredPrefs | undefined, next: PrefsInpu
   if (existing?.golf) out.golf = existing.golf;
   if (existing?.nh) out.nh = existing.nh;
   if (existing?.profile) out.profile = existing.profile;
+  if (existing?.push) out.push = existing.push;
   return out;
 }
 

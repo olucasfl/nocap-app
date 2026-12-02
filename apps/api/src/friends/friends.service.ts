@@ -40,6 +40,12 @@ export class FriendsService {
     return row.requesterId === me ? 'outgoing' : 'incoming';
   }
 
+  /** `a` e `b` são amigos (pedido aceito)? */
+  async areFriends(a: string, b: string): Promise<boolean> {
+    const rows = await this.repo.relationsWith(a, [b]);
+    return rows.some((r) => r.status === 'accepted');
+  }
+
   async search(me: string, q: string): Promise<(PublicUser & { state: RelationState })[]> {
     const users = await this.repo.searchUsers(q.trim().toLowerCase(), me, 10);
     const rows = await this.repo.relationsWith(

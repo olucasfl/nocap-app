@@ -2,14 +2,33 @@ import { Injectable } from '@nestjs/common';
 import { matchMaker } from 'colyseus';
 import { limiter } from '../common/rate-limit';
 import { FriendsService } from '../friends/friends.service';
+import { PushService } from '../push/push.service';
 import { InvitesStore } from './invites.store';
+
+/** Nome do jogo no texto da notificação. */
+const PUSH_GAME_LABEL: Record<string, string> = {
+  color: 'Mesmíssima',
+  time: 'Já Deu?',
+  eco: 'Ecooo',
+  impostor: 'Impostor',
+  atravessa: 'Atravessa!',
+  desmorona: 'Desmorona!',
+  foxgp: 'Fox GP',
+  golf: 'Mini Golf',
+  bola: 'Fut Fox',
+  pingpong: 'Ping Fox!',
+  foxshot: 'Counter Fox',
+};
 
 /** Convites para sala: para qualquer pessoa com conta, e em qualquer fase: no lobby (ou no Fut Fox, em partida) entra para jogar se tem vaga; no meio da partida entra assistindo. */
 @Injectable()
 export class InvitesService {
   readonly store = new InvitesStore();
 
-  constructor(private readonly friends: FriendsService) {}
+  constructor(
+    private readonly friends: FriendsService,
+    private readonly push: PushService,
+  ) {}
 
   /** Chamado pela sala. Quem não existe (ou é você mesmo) recebe o erro de volta. */
   async send(
@@ -31,7 +50,18 @@ export class InvitesService {
       fromUsername: from.username,
       code,
     });
+    // quem está fora do app recebe também a notificação (sem travar nem derrubar o convite se ela falhar)
+    void this.pushInvite(from, to.id, code).catch((e) => console.error('falha no push do convite', e));
     return { username: to.username };
+  }
+
+  /** Notificação do convite para quem está offline e liga isso no perfil (spec 092, item 9). */
+  private async pushInvite(from: { id: string; username: string }, toId: string, code: string): Promise<void> {
+    if (!this.push.keys) return;
+    const presence = await this.friends.activityOf(toId);
+    if (presence.online) return; // quem está no app já vê o aviso dentro dele
+    const [fromFriend, info] = await Promise.all([this.friends.areFriends(toId, from.id), this.openInfo(code)]);
+    await this.push.notifyInvite(toId, { fromUsername: from.username, fromFriend, gameLabel: info?.game ? (PUSH_GAME_LABEL[info.game] ?? null) : null, code });
   }
 
   /** A sala existe, está no lobby e não lotou: devolve o que o convite mostra (jogo e gente), ou null. */

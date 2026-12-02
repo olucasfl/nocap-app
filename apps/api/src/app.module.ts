@@ -14,6 +14,7 @@ import { RoomsModule } from './rooms/rooms.module';
 import { WordsModule } from './words/words.module';
 import { WordsProgressModule } from './words-progress/words-progress.module';
 import { PrefsModule } from './prefs/prefs.module';
+import { PushModule } from './push/push.module';
 
 // Um módulo por domínio entra aqui.
 @Module({
@@ -28,6 +29,7 @@ import { PrefsModule } from './prefs/prefs.module';
     WordsModule,
     WordsProgressModule,
     PrefsModule,
+    PushModule,
   ],
   controllers: [HealthController, MetaController, GamesController],
   providers: [{ provide: APP_GUARD, useClass: GlobalRateLimitGuard }],

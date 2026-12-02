@@ -1,4 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
+import { pushKeysFromEnv } from '../push/push.service';
 
 /**
  * O que esta API sabe fazer. O site consulta antes de mostrar uma tela que depende de recurso novo e avisa "servidor
@@ -11,6 +12,12 @@ export const SERVER_FEATURES = ['profile', 'room-codes', 'room-error-codes', 'in
 export class MetaController {
   @Get()
   meta() {
-    return { commit: process.env.RENDER_GIT_COMMIT ?? process.env.GIT_COMMIT ?? 'dev', features: [...SERVER_FEATURES] };
+    // o push só existe com as chaves VAPID configuradas; a chave PÚBLICA vai junto para o aparelho poder assinar
+    const pushKey = pushKeysFromEnv()?.publicKey ?? null;
+    return {
+      commit: process.env.RENDER_GIT_COMMIT ?? process.env.GIT_COMMIT ?? 'dev',
+      features: pushKey ? [...SERVER_FEATURES, 'push'] : [...SERVER_FEATURES],
+      pushKey,
+    };
   }
 }

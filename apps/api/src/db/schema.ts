@@ -236,3 +236,25 @@ export const userPrefs = pgTable('user_prefs', {
   data: jsonb('data').notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+/**
+ * Assinaturas de notificação push (spec 092, item 9): um aparelho (navegador) de uma conta. O `endpoint` identifica o aparelho
+ * no serviço de push do navegador; `p256dh` e `auth` são as chaves que só ele tem para ler a mensagem. As preferências (convites, sequência) ficam em
+ * `user_prefs.data.push`. A assinatura some quando o serviço de push diz que ela não existe mais, ou quando a pessoa desliga.
+ */
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => authUser.id, { onDelete: 'cascade' }),
+    endpoint: text('endpoint').notNull().unique(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    ua: text('ua'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    lastOkAt: timestamp('last_ok_at', { withTimezone: true }),
+  },
+  (t) => [index('push_subscriptions_user_idx').on(t.userId)],
+);

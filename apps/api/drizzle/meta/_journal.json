@@ -85,6 +85,13 @@
       "when": 1794254547780,
       "tag": "0011_remove_aperta",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1794340947780,
+      "tag": "0012_push_subscriptions",
+      "breakpoints": true
     }
   ]
 }

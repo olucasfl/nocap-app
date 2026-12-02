@@ -1,4 +1,4 @@
-import { GOLF_CLEARED_MS, GOLF_INTRO_MS, golfServerLevel } from '@nocap/games';
+import { GOLF_CLEARED_MS, GOLF_INTRO_MS, golfFailStrokes, golfServerLevel } from '@nocap/games';
 import { describe, expect, it } from 'vitest';
 import { RoomError } from './color-room.engine';
 import { GolfRoomEngine } from './golf-room.engine';
@@ -68,11 +68,11 @@ describe('sala do Mini Golf', () => {
     const frame = room.frame();
     expect(frame?.balls).toHaveLength(2);
     expect(room.drainEvents().some((e) => e.type === 'hit' && e.slot === 0)).toBe(true);
-    // o tempo do buraco acaba: todos contam 18 e vem a pausa do resultado
+    // o tempo do buraco acaba: todos contam o limite da fase mais 2 e vem a pausa do resultado
     run(ctx, 61_000, () => snap().golf.stage === 'cleared');
     expect(snap().golf.stage).toBe('cleared');
     expect(snap().golf.results[0]!.rows.ana!.h).toBe(false);
-    expect(snap().golf.totals.ana).toBe(18);
+    expect(snap().golf.totals.ana).toBe(golfFailStrokes(snap().golf.level!));
     run(ctx, GOLF_CLEARED_MS + 100);
     expect(snap().golf.hole).toBe(1);
     expect(snap().golf.stage).toBe('intro');
@@ -172,7 +172,7 @@ describe('sala do Mini Golf', () => {
     const rows = snap().final!;
     expect(rows).toHaveLength(2);
     expect(rows[0]!.placement).toBe(1);
-    expect(rows[0]!.totalTenths).toBe(18);
+    expect(rows[0]!.totalTenths).toBe(golfFailStrokes(snap().golf.levels[snap().golf.hole]!));
     expect(golfServerLevel(1).holes).toHaveLength(1);
   });
 
