@@ -32,6 +32,11 @@ import {
   GP_ARC_SLIDE_LOSS,
   GP_ARC_TYRE_REBOUND,
   GP_ARC_VMAX,
+  GP_LEAD_ACC,
+  GP_LEAD_FREE_M,
+  GP_LEAD_FULL_M,
+  GP_LEAD_RATE,
+  GP_LEAD_VMAX,
   GP_ARC_WALL_CD,
   GP_ARC_WALL_KEEP,
   GP_ARC_YAW_FULL_V,
@@ -251,6 +256,8 @@ export interface GpCar {
   wear: number;
   /** Quanto está no vácuo agora (0 a 1): menos arrasto, a cauda balança mais forte. */
   slip: number;
+  /** Peso da liderança agora, de 0 a 1 (só o 1º do Arcade com vantagem grande; spec 092). */
+  lead: number;
   /** DRS liberado agora (dentro da zona e pelas regras) e asa aberta. */
   drsAvail: boolean;
   drsOpen: boolean;
@@ -411,6 +418,8 @@ export class GpWorld {
   fastest: { id: string; ms: number } | null = null;
   /** Desligado: quem decide o fim e o DNF é a sala (online). */
   autoEnd = true;
+  /** Peso da liderança ligado (spec 092): só vale no Arcade e na corrida. Desligado por padrão aqui; a sala e a tela inicial ligam. */
+  leadWeight = false;
   private events: GpEvent[] = [];
   private order = new Map<string, number>();
   /** Pares de carros encostados no passo anterior (a batida dá um impulso só quando o contato começa). */
@@ -478,6 +487,7 @@ export class GpWorld {
       surface: 'asphalt',
       wear: 0,
       slip: 0,
+      lead: 0,
       drsAvail: false,
       drsOpen: false,
       rThr: 0,
@@ -564,6 +574,7 @@ export class GpWorld {
     c.wear = 0;
     c.bar = 0;
     c.slip = 0;
+    c.lead = 0;
     c.drsAvail = false;
     c.drsOpen = false;
     c.pitHold = 0;
@@ -667,6 +678,7 @@ export class GpWorld {
   step(dt: number, inputs: Readonly<Record<string, GpInput>>, only?: string, replay = false) {
     if (this.ended) return;
     if (!only) this.t += dt;
+    if (!only && this.leadWeight && this.mode === 'arcade' && this.phase === 'race') this.updateLead(dt);
     for (const c of this.cars) {
       if (c.gone || (only ? c.id !== only : c.remote)) continue;
       this.stepCar(c, inputs[c.id] ?? GP_IDLE, dt);
@@ -678,6 +690,30 @@ export class GpWorld {
         this.ranks();
         this.checkEnd();
       }
+    }
+  }
+
+  /**
+   * Peso da liderança (spec 092): só o 1º, só com vantagem sobre o 2º maior que `GP_LEAD_FREE_M`, crescendo até `GP_LEAD_FULL_M`.
+   * Suavizado no tempo (`GP_LEAD_RATE`) para não dar degrau quando o 2º chega perto ou se afasta.
+   */
+  private updateLead(dt: number) {
+    let first: GpCar | null = null;
+    let second = -Infinity;
+    for (const c of this.cars) {
+      if (c.gone || c.finished) continue;
+      if (!first || c.prog > first.prog) {
+        if (first) second = Math.max(second, first.prog);
+        first = c;
+      } else second = Math.max(second, c.prog);
+    }
+    const gap = first && second > -Infinity ? first.prog - second : 0;
+    const want = Math.max(0, Math.min(1, (gap - GP_LEAD_FREE_M) / (GP_LEAD_FULL_M - GP_LEAD_FREE_M)));
+    const k = Math.min(1, GP_LEAD_RATE * dt);
+    for (const c of this.cars) {
+      const target = c === first ? want : 0;
+      c.lead += (target - c.lead) * k;
+      if (c.lead < 1e-4) c.lead = 0;
     }
   }
 
@@ -697,7 +733,7 @@ export class GpWorld {
             : c.surface === 'gravel'
               ? GP_ARC_GRAVEL_VMAX
               : 1;
-      return GP_ARC_VMAX * f * this.track.vmaxK;
+      return GP_ARC_VMAX * f * this.track.vmaxK * (1 - GP_LEAD_VMAX * c.lead);
     }
     if (c.surface === 'pit') return GP_PIT_LIMIT;
     return gpVmaxOf(this.mode) * GP_SURFACE[c.surface].vmax;
@@ -910,7 +946,7 @@ export class GpWorld {
     else if (boosting && v < target)
       v = Math.min(target, v + ((target - v) / GP_ARC_BOOST_RISE) * dt + 2 * dt);
     else if (thr > 0.05 && v < target)
-      v = Math.min(target, v + thr * GP_ARC_ACC_K * (target - v) * dt + 0.5 * dt);
+      v = Math.min(target, v + thr * GP_ARC_ACC_K * (1 - GP_LEAD_ACC * c.lead) * (target - v) * dt + 0.5 * dt);
     else if (thr <= 0.05) v -= GP_ARC_COAST * v * dt;
     // acima da máxima da hora (zebra, grama, fim do turbo): perde até ela, sem corte brusco
     if (v > target) v = Math.max(target, v - GP_ARC_OVER_DECEL * dt);
