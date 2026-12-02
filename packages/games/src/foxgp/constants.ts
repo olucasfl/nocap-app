@@ -394,6 +394,21 @@ export const gpRealBrake = (v: number) => GP_REAL_BRAKE0 + GP_REAL_BRAKE_V2 * v 
 export const GP_ARC_VMAX = 34;
 /** Aceleração sem marchas: `K × (máxima − v)`, chega a 90 % da máxima em ~3,5 s (ln 10 / K). */
 export const GP_ARC_ACC_K = 0.75;
+
+/**
+ * "Peso da liderança" (spec 092, item 18), só no Arcade: o 1º lugar corre um pouco pior quando a vantagem sobre o 2º é grande,
+ * para a corrida não ficar decidida na largada. Abaixo de `GP_LEAD_FREE_M` não há nada; cresce de forma suave até
+ * `GP_LEAD_FULL_M` e fica no teto. Os tetos são pequenos de propósito: o líder ainda vence com bom pilotamento.
+ * [AJUSTAR] calibrados por simulação de bots (`leadweight.test.ts`) e depois jogando.
+ */
+export const GP_LEAD_FREE_M = 12;
+export const GP_LEAD_FULL_M = 80;
+/** Teto da perda de velocidade máxima do líder (fração). */
+export const GP_LEAD_VMAX = 0.07;
+/** Teto da perda de aceleração do líder (fração). */
+export const GP_LEAD_ACC = 0.15;
+/** Quão rápido o peso entra e sai (1/s): suave, sem degrau quando o 2º se aproxima ou se afasta. */
+export const GP_LEAD_RATE = 1.2;
 /** Freio forte e curto (m/s²), ré e o quanto perde sem acelerar (por segundo, proporcional à velocidade). */
 export const GP_ARC_BRAKE = 30;
 export const GP_ARC_REVERSE_MAX = 7;
