@@ -322,7 +322,8 @@ export class ColorRoom extends Room {
       if ((options as { spectate?: unknown } | null)?.spectate === true) this.engine.joinSpectator(auth.id, auth.username);
       else this.engine.join(auth.id, auth.username);
     } catch (e) {
-      throw new ServerError(409, e instanceof RoomError ? e.message : 'Não foi possível entrar');
+      // `CODIGO|mensagem`: o app decide pelo código (spec 092, item 7); app antigo ainda entende pelo texto
+      throw new ServerError(409, e instanceof RoomError ? `${e.code}|${e.message}` : 'Não foi possível entrar');
     }
     client.userData = {
       id: auth.id,

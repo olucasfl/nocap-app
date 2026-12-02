@@ -7,6 +7,7 @@ import type {
   TimeSettings,
 } from '@nocap/games';
 import { create } from 'zustand';
+import { JOIN_TEXT, parseCoded, type RoomErrorCode } from './room-errors';
 import { ApiError, apiBase, apiClient } from './api-client';
 import { getToken, useAuth } from './auth';
 
@@ -581,9 +582,21 @@ function asConflict(e: unknown): RoomConflictError | null {
   return new RoomConflictError(/sala ([A-Z]{4})/.exec(message)?.[1] ?? null);
 }
 
+/** Erro de entrada com o código estável do servidor (`ROOM_FULL`, `GAME_STARTED`...), quando ele mandou. */
+export class RoomJoinError extends Error {
+  constructor(
+    message: string,
+    readonly code?: RoomErrorCode,
+  ) {
+    super(message);
+  }
+}
+
 /** Mensagem em pt-BR para erro de entrada (sala inexistente, cheia, sem login...). */
 export function joinErrorMessage(e: unknown): string {
-  const message = e instanceof Error ? e.message : '';
+  const coded = parseCoded(e instanceof Error ? e.message : '');
+  if (coded.code && JOIN_TEXT[coded.code]) return JOIN_TEXT[coded.code]!;
+  const message = coded.text;
   // Erros do apelido já vêm prontos do servidor (repetido, inválido, de uma conta).
   if (/apelido|Muitas tentativas/i.test(message)) return message;
   if (/not found|no rooms|invalid room/i.test(message))
@@ -904,7 +917,7 @@ async function connect(open: (c: Awaited<ReturnType<typeof client>>) => Promise<
     set({ status: room ? 'connected' : 'idle' });
     const conflict = asConflict(e);
     if (conflict) throw conflict;
-    throw new Error(joinErrorMessage(e));
+    throw new RoomJoinError(joinErrorMessage(e), parseCoded(e instanceof Error ? e.message : '').code);
   }
 }
 

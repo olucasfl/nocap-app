@@ -1,4 +1,5 @@
 import { apiClient } from './api-client';
+import { isDeadRoom } from './room-errors';
 
 export interface RoomInvite {
   id: string;
@@ -47,8 +48,8 @@ export function pickCurrent(queue: RoomInvite[], shownId: string | null): RoomIn
 }
 
 /** Erros em que o convite não tem mais como funcionar (sala fechou, lotou, começou). */
-export const inviteIsDead = (message: string) =>
-  /não achamos|lotada|cheia|já começou/i.test(message);
+export const inviteIsDead = (message: string, code?: string) =>
+  code !== undefined ? isDeadRoom(code) : /não achamos|lotada|cheia|já começou/i.test(message);
 
 /** Nome de cada jogo de sala (o `game` que a sala informa no convite). */
 export const ROOM_GAME_LABEL: Record<string, string> = {
