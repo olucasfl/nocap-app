@@ -72,6 +72,12 @@ export class PresenceService {
     }
   }
 
+  /** A pessoa saiu da sala `code` (ou ela fechou): a atividade "numa sala" dela some na hora, sem esperar o próximo batimento. */
+  clearRoom(userId: string, code: string): void {
+    const a = this.doing.get(userId);
+    if (a?.state === 'room' && (!a.code || a.code === code)) this.doing.set(userId, { state: 'menu', game: null });
+  }
+
   /** Online e última visita de várias contas de uma vez. */
   async of(userIds: string[]): Promise<Map<string, Presence>> {
     const out = new Map<string, Presence>();

@@ -173,6 +173,8 @@ export async function installApi(page: Page, opts: MockOptions = {}) {
       if ((globalThis as { __oldServer?: boolean }).__oldServer) return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '{}' });
       return json(route, { commit: 'test', features: ['profile', 'room-codes', 'room-error-codes', 'invites-playing', 'push'] });
     }
+    // a sala do amigo (ABCD) já fechou; qualquer outra está aberta
+    if (path.startsWith('/me/room/open/')) return json(route, { open: !path.endsWith('/ABCD'), playing: false, game: null });
     if (path === '/api/auth/get-session') return json(route, { user: USER });
     if (path === '/me/visit') return json(route, { current: 1, best: 1, visitedToday: true });
     if (path === '/me/stats') {

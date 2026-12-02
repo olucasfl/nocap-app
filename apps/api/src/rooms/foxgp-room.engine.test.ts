@@ -259,12 +259,14 @@ describe('sala do Fox GP', () => {
     expect(room.positions().map((p) => p[0])).toEqual([0, 1]);
   });
 
-  it('quem entra com a corrida andando assiste e joga a próxima', () => {
+  it('quem chega com a corrida andando só assiste: não entra como jogador, entra como espectador', () => {
     const { room, clock } = racing();
-    expect(room.joinableInPlay).toBe(true);
-    room.join('eva', 'eva');
+    expect(room.joinableInPlay).toBe(false);
+    expect(() => room.join('eva', 'eva')).toThrow('A partida já começou');
+    room.joinSpectator('eva', 'eva');
+    expect(room.isSpectator('eva')).toBe(true);
     expect(snap(room, 'eva').slots.eva).toBeUndefined();
-    expect(snap(room).colors.eva).toBeTruthy();
+    expect((room.snapshot('eva') as unknown as { spectating: boolean }).spectating).toBe(true);
     // e não atrapalha o fim
     clock.advance(140_000);
     room.finishLine('bia', { ms: 128_000, laps: [44_000, 42_000, 42_000] });
@@ -272,9 +274,11 @@ describe('sala do Fox GP', () => {
     room.finishLine('caio', { ms: 131_000, laps: [45_000, 43_000, 43_000] });
     room.tick();
     expect(room.currentPhase).toBe('final');
-    // revanche: todos votam e a eva entra na próxima
-    for (const id of ['ana', 'bia', 'caio', 'eva']) room.voteRematch(id, true);
+    // revanche entre os jogadores; quem assistia entra para jogar no lobby
+    for (const id of ['ana', 'bia', 'caio']) room.voteRematch(id, true);
     expect(room.currentPhase).toBe('lobby');
+    room.join('eva', 'eva');
+    room.setReady('eva', true);
     room.start('ana');
     expect(snap(room).slots.eva).toBe(3);
   });
