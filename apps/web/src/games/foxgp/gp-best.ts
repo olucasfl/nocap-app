@@ -184,6 +184,24 @@ export function gpTakeBack(): boolean {
   }
 }
 
+const LEAD_KEY = 'nocap-gp-leadweight';
+/** Peso da liderança (spec 092): no Arcade o 1º com vantagem grande corre um pouco pior. Ligado por padrão. */
+export function loadLeadWeight(): boolean {
+  try {
+    return localStorage.getItem(LEAD_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+export function saveLeadWeight(on: boolean) {
+  try {
+    localStorage.setItem(LEAD_KEY, on ? '1' : '0');
+  } catch {
+    /* sem armazenamento */
+  }
+  gpNotify();
+}
+
 const POWERS_KEY = 'nocap-gp-powers';
 /** Arcade com poderes (spec 085): ligado, o Arcade tem caixas de item; desligado é a Corrida de sempre. */
 export function loadPowers(): boolean {

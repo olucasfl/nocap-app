@@ -73,7 +73,7 @@ import { GpCommands } from './GpCommands';
 import { css, gapText, lapClock } from './format';
 import { drawMinimap } from './minimap';
 import { GpNoticeQueue, NOTICE_FADE_MS, type GpNotice, type GpNoticeKind } from './notices';
-import { PHYSICS_NAME, loadPowers, saveBest } from './gp-best';
+import { PHYSICS_NAME, loadLeadWeight, loadPowers, saveBest } from './gp-best';
 import { GP_ITEMS } from './item-models';
 import { GpItemIcon } from './GpItemIcon';
 import { gpTrackName } from './vehicles';
@@ -293,6 +293,8 @@ export interface GpOnline {
   physics: GpPhysicsMode;
   /** Arcade com poderes (itens), ligado pelo líder da sala. */
   powers?: boolean;
+  /** Peso da liderança (Arcade): o 1º com vantagem grande corre um pouco pior (spec 092). */
+  leadWeight?: boolean;
   /** Pista da sala (id). */
   track?: string;
   /** Voltas da corrida da sala. */
@@ -458,6 +460,9 @@ export function GpPlay({
   const mode: GpPhysicsMode = online?.physics ?? physics;
   /** Arcade com poderes (spec 085): só no treino do Arcade, escolhido na tela antes de correr. */
   const powers = mode === 'arcade' && (online ? !!online.powers : loadPowers());
+  /** Peso da liderança (spec 092): só no Arcade; na sala vem da regra do líder, no treino da tela inicial. */
+  const leadWeightOn = mode === 'arcade' && (online ? online.leadWeight !== false : loadLeadWeight());
+  const [leadHud, setLeadHud] = useState(false);
   const [itemHud, setItemHud] = useState<{
     id: string;
     left: number;
@@ -599,6 +604,7 @@ export function GpPlay({
     const isHost = !!online && !!online.meId && online.hostId === meId;
     const isClient = !!online && !isHost && !!world.car(meId);
     const spectator = !!online && !world.car(meId);
+    world.leadWeight = leadWeightOn;
     if (online && !isHost) world.goOnline(meId);
     if (isHost) world.autoEnd = false;
     // quem simula (treino ou líder da sala) roda os itens; os outros só veem o que o líder manda
@@ -609,6 +615,7 @@ export function GpPlay({
     let itemKeyHeld = false;
     let itemKey = '';
     let mudRef = false;
+    let leadRef = false;
     let shieldRef = false;
     useItemRef.current = () => {
       itemQ = true;
@@ -1190,6 +1197,13 @@ export function GpPlay({
           remember();
         }
         if (itemView) playItemEvents(itemView.drainEvents());
+        {
+          const lead = leadWeightOn && (world.car(meId)?.lead ?? 0) > 0.15;
+          if (lead !== leadRef) {
+            leadRef = lead;
+            setLeadHud(lead);
+          }
+        }
         if (itemsRead) {
           const st = itemsRead.state(meId);
           const k = `${st.id ?? ''}|${st.left}|${st.star > 0 ? 1 : 0}|${st.stun > 0 ? 1 : 0}`;
@@ -1848,6 +1862,11 @@ export function GpPlay({
                 {itemHud ? 'para usar' : 'passe numa caixa'}
               </span>
             </button>
+          )}
+          {driving && leadHud && (
+            <div className="gpx-lead" role="status" data-testid="gp-lead">
+              Peso da liderança: você está mais lento
+            </div>
           )}
           {driving && powers && mudHud && (
             <div className="gpx-mud" aria-hidden="true" data-testid="gp-mud">

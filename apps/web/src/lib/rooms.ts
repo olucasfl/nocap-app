@@ -220,6 +220,8 @@ export interface FoxGpRoomState {
   physics?: 'arcade' | 'real';
   /** Arcade com poderes (itens); só vale no Arcade. */
   powers?: boolean;
+  /** Peso da liderança (Arcade): o 1º com vantagem grande corre um pouco pior (spec 092). */
+  leadWeight?: boolean;
   /** Pista da sala (id). */
   track?: string;
   laps?: number;

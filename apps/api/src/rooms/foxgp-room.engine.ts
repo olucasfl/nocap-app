@@ -117,6 +117,7 @@ export class FoxGpRoomEngine extends ColorRoomEngine {
       (merged.track === undefined || gpIsTrackId(merged.track)) &&
       (merged.laps === undefined || gpIsLaps(merged.laps)) &&
       (merged.powers === undefined || typeof merged.powers === 'boolean') &&
+      (merged.leadWeight === undefined || typeof merged.leadWeight === 'boolean') &&
       GP_FILL_OPTIONS.includes(fill as number) &&
       GP_BOT_LEVELS.includes(level as GpBotLevel)
     );
@@ -131,6 +132,11 @@ export class FoxGpRoomEngine extends ColorRoomEngine {
   /** Arcade com poderes (spec 085): só vale no Arcade. */
   get powers(): boolean {
     return this.physics === 'arcade' && (this.settings as unknown as { powers?: unknown }).powers === true;
+  }
+
+  /** Peso da liderança (spec 092, item 18): só no Arcade; ligado por padrão, o líder da sala pode desligar. */
+  get leadWeight(): boolean {
+    return this.physics === 'arcade' && (this.settings as unknown as { leadWeight?: unknown }).leadWeight !== false;
   }
 
   /** A pista da sala: a escolhida, se existe no modo; senão a primeira do modo. */
@@ -529,6 +535,7 @@ export class FoxGpRoomEngine extends ColorRoomEngine {
         holdMs: started && this.stage !== 'quali' ? this.holdMs : null,
         physics: this.physics,
         powers: this.powers,
+        leadWeight: this.leadWeight,
         track: this.trackId,
         laps: this.laps,
         slots: started ? slots : {},

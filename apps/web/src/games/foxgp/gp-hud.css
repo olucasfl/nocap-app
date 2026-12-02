@@ -1363,3 +1363,21 @@
     display: none;
   }
 }
+
+/* Aviso do peso da liderança: faixa discreta no alto, só transform/opacity */
+.gpx-lead {
+  position: absolute;
+  top: max(64px, calc(env(safe-area-inset-top) + 56px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border: 2px solid var(--gp-orange, #ff7d26);
+  border-radius: 8px;
+  background: rgba(11, 14, 23, 0.82);
+  color: #fff;
+  font: 700 13px/1.2 var(--gp-font, system-ui);
+  text-align: center;
+  pointer-events: none;
+}
