@@ -175,8 +175,9 @@ describe('encerrar e sair da sala (todos os jogos)', () => {
       ana.room.send('pickgame', { game: g });
       await until(() => ana.snap?.game === g);
       await caio.room.leave(true);
-      await until(() => ana.notices.length > 0 && bia.notices.length > 0);
-      expect(ana.notices[0]).toBe('caio saiu da sala.');
+      // os avisos de entrada ('X entrou na sala.') vêm antes: o que importa é que todo mundo recebe o de saída
+      await until(() => ana.notices.includes('caio saiu da sala.') && bia.notices.includes('caio saiu da sala.'));
+      expect(ana.notices).toContain('caio saiu da sala.');
       await until(() => ana.snap?.members.length === 2);
       expect(ana.closed).toBe(false);
       expect(roomDeps.activeRooms.has('caio')).toBe(false);
