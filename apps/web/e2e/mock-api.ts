@@ -168,6 +168,11 @@ export async function installApi(page: Page, opts: MockOptions = {}) {
     if (method === 'OPTIONS') return json(route, {});
     const body = (req.postData() ? JSON.parse(req.postData()!) : {}) as Record<string, unknown>;
 
+    // o que a API sabe fazer (spec 092): `?oldserver` simula uma API antiga, sem `/meta`
+    if (path === '/meta') {
+      if ((globalThis as { __oldServer?: boolean }).__oldServer) return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '{}' });
+      return json(route, { commit: 'test', features: ['profile', 'room-codes', 'room-error-codes', 'invites-playing', 'push'] });
+    }
     if (path === '/api/auth/get-session') return json(route, { user: USER });
     if (path === '/me/visit') return json(route, { current: 1, best: 1, visitedToday: true });
     if (path === '/me/stats') {
