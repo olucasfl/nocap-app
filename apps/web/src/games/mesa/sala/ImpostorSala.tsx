@@ -27,6 +27,8 @@ export function ImpostorSala({ snapshot }: { snapshot: Snap }) {
     return () => window.removeEventListener('pointerdown', first);
   }, []);
   const phase = snapshot.phase;
+  // quem assiste (spec 092, item 16) vê a mesa pública: vez, dicas, debate, quem votou e o resultado; nunca papel nem palavra
+  const watching = !!snapshot.spectating;
   // cartelas de transição, iguais às da mesa
   const mesaS = snapshot.mesa;
   const games = mesaS?.session.games ?? 0;
@@ -62,10 +64,10 @@ export function ImpostorSala({ snapshot }: { snapshot: Snap }) {
         ) : (
         <div key={key} className="im-view">
           {phase === 'lobby' && <Lobby snap={snapshot} />}
-          {phase === 'show' && <SeeRole snap={snapshot} />}
+          {phase === 'show' && (watching ? <Waiting text={`Cada jogador está vendo o papel (${snapshot.mesa?.seen?.length ?? 0} de ${snapshot.mesa?.participants?.length ?? 0})`} /> : <SeeRole snap={snapshot} />)}
           {phase === 'play' && <Clues snap={snapshot} />}
           {phase === 'pick' && <Debate snap={snapshot} />}
-          {phase === 'vote' && <Vote snap={snapshot} />}
+          {phase === 'vote' && (watching ? <Waiting text={`Votação: ${snapshot.mesa?.voted?.length ?? 0} de ${snapshot.mesa?.alive?.length ?? snapshot.mesa?.participants?.length ?? 0} já votaram`} /> : <Vote snap={snapshot} />)}
           {phase === 'reveal' && <Reveal snap={snapshot} />}
           {phase === 'final' && <Final snap={snapshot} />}
         </div>

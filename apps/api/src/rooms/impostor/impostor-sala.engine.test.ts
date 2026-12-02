@@ -41,6 +41,23 @@ describe('Impostor em sala', () => {
     expect(() => e.start('ana')).not.toThrow();
   });
 
+  it('quem assiste vê a mesa inteira (vez, dicas, quem votou) mas nunca a palavra nem os papéis', () => {
+    const { e, ids } = setup();
+    e.start('ana');
+    const words = ids.map((id) => snap(e, id).mesa.me?.text as string).filter(Boolean);
+    toDebate(e, ids);
+    for (const phase of ['pick']) {
+      const w = snap(e, 'plateia');
+      expect(w.phase).toBe(phase);
+      expect(w.mesa.me).toBeNull();
+      expect(w.mesa.order).toHaveLength(ids.length);
+      expect(w.mesa.clues.length).toBeGreaterThan(0);
+      const json = JSON.stringify(w);
+      for (const word of words) expect(json.includes(word)).toBe(false);
+      expect(json).not.toContain('"kind"');
+    }
+  });
+
   it('cada pessoa recebe só o próprio papel (a palavra nunca vai para os outros nem a seed)', () => {
     const { e, ids } = setup();
     e.start('ana');
