@@ -62,3 +62,21 @@ test('amigo numa sala mostra "Entrar na sala dele" no cartão; quem está em jog
   }
   expect(seen).toBe(1);
 });
+
+test('"Entrar na sala dele" confere antes: sala que já acabou mostra o aviso e não entra', async ({ page }) => {
+  await home(page);
+  const friends = page.getByTestId('hub-friend');
+  const n = await friends.count();
+  for (let i = 0; i < n; i++) {
+    await friends.nth(i).click();
+    const card = page.getByRole('dialog');
+    if (await card.getByTestId('fc-join').count()) {
+      await card.getByTestId('fc-join').click();
+      await expect(card.getByTestId('join-friend-gone')).toBeVisible();
+      await expect(page).not.toHaveURL(/\/sala\//);
+      return;
+    }
+    await page.keyboard.press('Escape');
+  }
+  throw new Error('nenhum amigo estava numa sala');
+});

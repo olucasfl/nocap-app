@@ -24,6 +24,7 @@ import {
   TimeRoom,
   roomDeps,
 } from './rooms/color.room';
+import { PresenceService } from './friends/presence.service';
 import { InvitesService } from './rooms/invites.service';
 import { RoomsRepository } from './rooms/rooms.repository';
 
@@ -49,6 +50,7 @@ async function bootstrap() {
   roomDeps.auth = auth;
   roomDeps.repo = app.get(RoomsRepository);
   roomDeps.invites = app.get(InvitesService);
+  roomDeps.presence = app.get(PresenceService, { strict: false });
   const rooms = new Server({
     // Celular em segundo plano ou rede fraca demoram a responder: 5 s entre toques e 4 falhas (~25 s) antes de derrubar.
     transport: new WebSocketTransport({

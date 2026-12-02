@@ -59,6 +59,12 @@ export class InvitesService {
     }
   }
 
+  /** A sala `code` ainda existe e dá para entrar? `playing`: a partida começou (só dá para assistir). */
+  async roomStatus(code: string): Promise<{ open: boolean; playing: boolean; game: string | null }> {
+    const info = await this.openInfo(code.toUpperCase());
+    return info ? { open: true, playing: !!info.playing, game: info.game } : { open: false, playing: false, game: null };
+  }
+
   async listFor(userId: string) {
     const codes = this.store.codesFor(userId);
     const open = new Map<string, { playing?: boolean; game: string | null; members: number | null; max: number | null }>();

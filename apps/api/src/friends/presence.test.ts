@@ -70,4 +70,16 @@ describe('PresenceService', () => {
     expect(m.get('ana')!.online).toBe(true);
     expect(m.get('bia')!.online).toBe(false);
   });
+
+  it('clearRoom: sair ou fechar a sala tira o "numa sala" só dessa sala', async () => {
+    const { service } = setup();
+    await service.touch('ana', { state: 'room', game: null, code: 'ABCD' });
+    service.clearRoom('ana', 'ZZZZ');
+    expect((await service.of(['ana'])).get('ana')!.activity).toEqual({ state: 'room', game: null, code: 'ABCD' });
+    service.clearRoom('ana', 'ABCD');
+    expect((await service.of(['ana'])).get('ana')!.activity).toEqual({ state: 'menu', game: null });
+    await service.touch('bia', { state: 'game', game: 'foxgp' });
+    service.clearRoom('bia', 'ABCD');
+    expect((await service.of(['bia'])).get('bia')!.activity).toEqual({ state: 'game', game: 'foxgp' });
+  });
 });

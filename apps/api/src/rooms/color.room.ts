@@ -47,12 +47,15 @@ export const roomDeps: {
   auth: Auth | null;
   repo: RoomsRepository | null;
   invites: InvitesService | null;
+  /** Presença dos amigos: ao sair ou fechar a sala, o "numa sala" some na hora (spec 092, item 5). */
+  presence: { clearRoom(userId: string, code: string): void } | null;
   /** Em que sala cada conta está (uma por vez). Em memória, como as salas. */
   activeRooms: Map<string, string>;
 } = {
   auth: null,
   repo: null,
   invites: null,
+  presence: null,
   activeRooms: new Map(),
 };
 
@@ -468,6 +471,7 @@ export class ColorRoom extends Room {
   /** A pessoa saiu de vez: pode entrar em outra sala. */
   private forget(userId: string) {
     if (roomDeps.activeRooms.get(userId) === this.roomId) roomDeps.activeRooms.delete(userId);
+    roomDeps.presence?.clearRoom(userId, this.roomId);
   }
 
   private afterLeave() {
@@ -478,7 +482,10 @@ export class ColorRoom extends Room {
   onDispose() {
     // Sala encerrada: ninguém mais está nela.
     for (const [userId, roomId] of roomDeps.activeRooms) {
-      if (roomId === this.roomId) roomDeps.activeRooms.delete(userId);
+      if (roomId === this.roomId) {
+        roomDeps.activeRooms.delete(userId);
+        roomDeps.presence?.clearRoom(userId, this.roomId);
+      }
     }
     // nada a limpar: o estado só existe em memória
   }

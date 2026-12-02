@@ -6,12 +6,12 @@ import { sendPing } from '@/lib/friends';
 import { currentRoomCode } from '@/lib/rooms';
 
 /** De quanto em quanto tempo o app aberto avisa que a pessoa está online (e o que está fazendo). */
-export const PING_MS = 20_000;
+export const PING_MS = 15_000;
 /** Ao trocar de tela espera um pouco antes de avisar (navegar rápido não vira rajada de avisos). */
 const CHANGE_MS = 800;
 
 /**
- * Não aparece nada: enquanto a conta está com o app aberto e visível, avisa o servidor a cada ~20 s, ao voltar para a
+ * Não aparece nada: enquanto a conta está com o app aberto e visível, avisa o servidor a cada ~15 s, ao voltar para a
  * aba e logo depois de trocar de tela, dizendo onde está (num jogo, numa sala ou no menu). É disso que vem o "online" e o
  * "jogando X" dos amigos.
  */

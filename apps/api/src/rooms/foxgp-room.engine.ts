@@ -160,22 +160,8 @@ export class FoxGpRoomEngine extends ColorRoomEngine {
 
   // ---- pessoas, cores e pintura (a garagem) ----
 
-  /** Quem entra com a corrida andando entra como espectador e joga a próxima (decisão de 10/11/2026). */
-  override get joinableInPlay(): boolean {
-    return true;
-  }
-
-  override join(id: string, username: string) {
-    const existing = this.members.get(id);
-    if (existing || this.phase === 'lobby') {
-      super.join(id, username);
-    } else {
-      if (this.members.size >= this.maxPlayers) throw new RoomError('A sala está cheia');
-      this.members.set(id, { id, username, connected: true, ready: false, joinedAt: this.now() });
-      this.ensureHost();
-    }
-    this.dirty = true;
-  }
+  // Quem chega com a corrida andando só assiste (spec 092, item 6): `join` fora do lobby é recusado ("A partida já começou")
+  // e o aparelho entra como espectador; joga a partir do próximo lobby.
 
   /**
    * Não há mais escolha de cor (spec 081, Fase 8): cada um entra com o carro da própria garagem. A mensagem `color`
