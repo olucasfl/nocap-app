@@ -13,7 +13,7 @@ const quiet = (path: string) => path === '/entrar' || path === '/criar-conta' ||
 const WAIT_MS = 6000;
 
 /**
- * "Ligar os avisos?" (spec 092, item 9). Aparece uma vez depois da primeira entrada com conta, na fila de popups do app; o
+ * "Ligar as notificações?" (spec 092, item 9). Aparece uma vez depois da primeira entrada com conta, na fila de popups do app; o
  * "Agora não" só volta a perguntar depois de 14 dias. No iPhone fora do app instalado, mostra o passo a passo. Se a
  * permissão já foi dada antes, não pergunta nada: assina em silêncio.
  */
@@ -60,26 +60,26 @@ export function PushPrompt() {
   return (
     <div className="pp-backdrop" role="dialog" aria-modal="true" aria-labelledby="pp-t" data-testid="push-prompt">
       <div className="pp">
-        <h2 id="pp-t">{ios ? 'Receber avisos no iPhone' : 'Ligar os avisos?'}</h2>
+        <h2 id="pp-t">{ios ? 'Receber notificações no iPhone' : 'Ligar as notificações?'}</h2>
         {ios ? (
           <>
-            <p>No iPhone os avisos só funcionam com o NoCap instalado na Tela de Início. É rápido:</p>
+            <p>No iPhone as notificações só funcionam com o NoCap instalado na Tela de Início. É rápido:</p>
             <ol className="pp-steps" data-testid="push-ios-steps">
               <li>Toque em <b>Compartilhar</b> (o quadrado com a seta) na barra do Safari.</li>
               <li>Escolha <b>Adicionar à Tela de Início</b>.</li>
-              <li>Abra o NoCap pelo novo ícone e ligue os avisos no <b>Perfil</b>.</li>
+              <li>Abra o NoCap pelo novo ícone e ligue as notificações no <b>Perfil</b>.</li>
             </ol>
           </>
         ) : (
           <>
-            <p>Receba um aviso quando um amigo chamar você para uma sala e quando a sua sequência de dias estiver prestes a acabar. Dá para desligar quando quiser no seu perfil.</p>
+            <p>Receba uma notificação quando um amigo chamar você para uma sala e quando a sua sequência de dias estiver prestes a acabar. Dá para desligar quando quiser no seu perfil.</p>
             {msg && <p className="pp-err" role="alert">{msg}</p>}
           </>
         )}
         <div className="pp-acts">
           {!ios && (
             <button type="button" className="pp-btn pri" disabled={busy} data-testid="push-enable" onClick={() => void turnOn()}>
-              {busy ? 'Ligando...' : 'Ligar avisos'}
+              {busy ? 'Ligando...' : 'Ligar notificações'}
             </button>
           )}
           <button type="button" className={`pp-btn${ios ? ' pri' : ''}`} data-testid="push-later" onClick={close}>

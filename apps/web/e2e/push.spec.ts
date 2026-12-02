@@ -55,7 +55,7 @@ async function open(page: Page, path = '/') {
   await page.getByRole('button', { name: 'Agora não' }).first().click({ timeout: 1200 }).catch(() => undefined);
 }
 
-test('popup "Ligar os avisos?": ligar assina o aparelho e não pergunta de novo', async ({ page }) => {
+test('popup "Ligar as notificações?": ligar assina o aparelho e não pergunta de novo', async ({ page }) => {
   const log = { subscribed: [] as unknown[], prefs: [] as unknown[], removed: [] as unknown[] };
   await fakePush(page);
   await installApi(page, { push: true, pushLog: log });
@@ -96,7 +96,7 @@ test('permissão já concedida: assina em silêncio, sem popup', async ({ page }
   await expect(page.getByTestId('push-prompt')).toHaveCount(0);
 });
 
-test('perfil: Avisos liga, desliga e guarda as preferências', async ({ page }) => {
+test('perfil: Notificações liga, desliga e guarda as preferências', async ({ page }) => {
   const log = { subscribed: [] as unknown[], prefs: [] as unknown[], removed: [] as unknown[] };
   await fakePush(page);
   await installApi(page, { push: true, pushLog: log });
@@ -143,7 +143,7 @@ for (const vp of [
   { name: 'celular deitado', w: 667, h: 375 },
   { name: 'celular pequeno', w: 320, h: 568 },
 ]) {
-  test(`popup e Avisos cabem na tela: ${vp.name}`, async ({ page }) => {
+  test(`popup e Notificações cabem na tela: ${vp.name}`, async ({ page }) => {
     await fakePush(page);
     await installApi(page, { push: true });
     await page.setViewportSize({ width: vp.w, height: vp.h });

@@ -94,7 +94,7 @@ Ordem de entrega e dependências estão na seção 5.
 - **Service worker nosso** (seção 3, item 5): mantém o cache atual e trata os eventos `push` (mostra a notificação com título, texto, ícone e destino) e `notificationclick` (abre ou foca o app no destino).
 - **Android e computador:** depois da primeira entrada com conta (e não na primeira tela), aparece **um** popup "Ligar os avisos?" (Pop Brutal, "Ligar" / "Agora não", e "Agora não" só volta a perguntar depois de 14 dias). O navegador **exige um toque** para pedir a permissão, então não dá para ligar sozinho; mas se a permissão já estiver concedida, o app assina em silêncio, sem popup.
 - **iPhone:** o push só funciona com o app **instalado na Tela de Início** (iOS 16.4 ou mais novo). Fora do app instalado o popup mostra o passo a passo ("Compartilhar" > "Adicionar à Tela de Início") com a imagem; dentro do app instalado mostra o mesmo botão "Ligar".
-- **Perfil:** seção "Avisos" com um interruptor geral (liga/desliga a assinatura deste aparelho) e dois interruptores (Convites de sala, Sequência de dias). Se a permissão estiver negada no navegador, mostra como liberar. Usa `useServerFeature('push')` (item 1) para não mostrar nada com a API velha.
+- **Perfil:** seção "Notificações" com um interruptor geral ("Notificações neste aparelho") (liga/desliga a assinatura deste aparelho) e dois interruptores (Convites de sala, Sequência de dias). Se a permissão estiver negada no navegador, mostra como liberar. Usa `useServerFeature('push')` (item 1) para não mostrar nada com a API velha.
 - **Privacidade:** o texto do push nunca traz código de sala além do link de destino, nem nome de quem não é amigo (convite de quem não é amigo vem como "alguém te chamou").
 
 **Testes**
@@ -150,7 +150,7 @@ Cada etapa termina com testes, commit em `develop` e, quando você pedir, `main`
 11. 9.2 migration `0012_push_subscriptions` + `PushModule` (assinar, apagar, preferências), com testes de API. Comando: `pnpm --filter api db:generate` e, só com o seu "sim", `pnpm db:migrate`.
 12. 9.3 envio do convite para quem está offline.
 13. 9.4 gatilho de sequência (`/internal/push/streak`) + fluxo agendado no GitHub Actions (ou Cron do Render, o que você escolher) + `CRON_SECRET`.
-14. 9.5 popup (Android/computador) e guia iPhone; 9.6 seção "Avisos" no perfil.
+14. 9.5 popup (Android/computador) e guia iPhone; 9.6 seção "Notificações" no perfil.
 15. 9.7 teste manual em aparelhos reais (Android, iPhone instalado, computador) com o passo a passo escrito em `docs/`.
 
 **Fechamento**

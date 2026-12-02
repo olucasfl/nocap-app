@@ -48,7 +48,7 @@ Se o build da API falhar no Render, abra o log, procure a primeira linha `error 
 
 ## Notificações push (spec 092, item 9)
 
-Sem estas variáveis o push fica desligado (o site nem mostra o popup nem a seção Avisos).
+Sem estas variáveis o push fica desligado (o site nem mostra o popup nem a seção Notificações).
 
 1. **Banco:** a tabela das assinaturas vem da migration `0012_push_subscriptions`. Ela só cria a tabela (nada é apagado). Aplique com `pnpm db:migrate`, depois de conferir o `DATABASE_URL_MIGRATIONS`.
 2. **Chaves:** rode `node apps/api/scripts/gen-vapid.mjs` e cole as quatro linhas nas variáveis de ambiente do serviço da API no Render: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (um `mailto:` seu) e `CRON_SECRET`. A privada e o `CRON_SECRET` nunca vão para arquivo, commit, log ou chat. O site descobre a chave pública sozinho pelo `GET /meta`.

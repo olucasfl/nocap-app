@@ -6,7 +6,7 @@ import { Toggle } from './AboutEditor';
 import './profile-v2.css';
 
 /**
- * "Avisos" no perfil (spec 092, item 9): liga e desliga as notificações neste aparelho e escolhe quais (convites de sala,
+ * "Notificações" no perfil (spec 092, item 9): liga e desliga as notificações neste aparelho e escolhe quais (convites de sala,
  * sequência de dias). Some enquanto o servidor não tem o recurso. O iPhone precisa do app na Tela de Início.
  */
 export function PushSettings() {
@@ -26,7 +26,7 @@ export function PushSettings() {
     try {
       if (v) {
         const r = await enablePush();
-        if (r === 'denied') setMsg('O navegador bloqueou os avisos. Libere nas configurações do site e tente de novo.');
+        if (r === 'denied') setMsg('O navegador bloqueou as notificações. Libere nas configurações do site e tente de novo.');
         else if (r !== 'ok') setMsg('Não deu para ligar agora. Tente de novo mais tarde.');
       } else await disablePush();
     } finally {
@@ -43,18 +43,18 @@ export function PushSettings() {
     }
   };
   return (
-    <section className="pf2-group pfv-push" aria-label="Avisos" data-testid="push-settings">
-      <h2 className="mono">Avisos</h2>
+    <section className="pf2-group pfv-push" aria-label="Notificações" data-testid="push-settings">
+      <h2 className="mono">Notificações</h2>
       {support === 'ios-install' && (
         <p className="pfv-priv-note" data-testid="push-ios-note">
-          No iPhone, instale o NoCap na Tela de Início (Compartilhar, depois Adicionar à Tela de Início) e abra por lá para ligar os avisos.
+          No iPhone, instale o NoCap na Tela de Início (Compartilhar, depois Adicionar à Tela de Início) e abra por lá para ligar as notificações.
         </p>
       )}
-      {support === 'unsupported' && <p className="pfv-priv-note">Este navegador não tem avisos. Tente instalar o app ou usar outro navegador.</p>}
-      {support === 'denied' && <p className="pfv-priv-note">Os avisos estão bloqueados no navegador. Libere nas configurações do site para ligar.</p>}
+      {support === 'unsupported' && <p className="pfv-priv-note">Este navegador não tem notificações. Tente instalar o app ou usar outro navegador.</p>}
+      {support === 'denied' && <p className="pfv-priv-note">As notificações estão bloqueadas no navegador. Libere nas configurações do site para ligar.</p>}
       {support !== 'ios-install' && support !== 'unsupported' && (
         <>
-          <Toggle title="Avisos neste aparelho" text={on ? 'Ligados' : 'Desligados'} checked={on} disabled={busy || support === 'denied'} onChange={(v) => void toggleDevice(v)} testId="push-device" />
+          <Toggle title="Notificações neste aparelho" text={on ? 'Ligados' : 'Desligados'} checked={on} disabled={busy || support === 'denied'} onChange={(v) => void toggleDevice(v)} testId="push-device" />
           <Toggle title="Convites de sala" text="Quando um amigo chamar você e você estiver fora do app" checked={prefs.invites} disabled={!on} onChange={(v) => void setPref({ invites: v })} testId="push-invites" />
           <Toggle title="Sequência de dias" text="Lembrete à noite quando sua sequência estiver prestes a acabar" checked={prefs.streak} disabled={!on} onChange={(v) => void setPref({ streak: v })} testId="push-streak" />
           {msg && (
