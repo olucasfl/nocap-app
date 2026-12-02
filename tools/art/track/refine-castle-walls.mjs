@@ -137,9 +137,9 @@ const near = (a) => a.filter((v) => v < 40).length;
 console.log(`barreiras por metro: esquerda ${near(LD)} de ${LD.length} fecham antes de 40 m, direita ${near(RD)} de ${RD.length}`);
 
 let src = fs.readFileSync(FILE, 'utf8');
-src = src.replace(/  wallsL: \[[^\]]*\],/, `  wallsL: [${L.join(', ')}],`).replace(/  wallsR: \[[^\]]*\],/, `  wallsR: [${R.join(', ')}],`);
+src = src.replace(/ {2}wallsL: \[[^\]]*\],/, `  wallsL: [${L.join(', ')}],`).replace(/ {2}wallsR: \[[^\]]*\],/, `  wallsR: [${R.join(', ')}],`);
 const denseLines = `  wallsLD: [${LD.join(', ')}],\n  wallsRD: [${RD.join(', ')}],\n`;
-src = /\n  wallsLD: \[/.test(src)
-  ? src.replace(/  wallsLD: \[[^\]]*\],\n  wallsRD: \[[^\]]*\],\n/, denseLines)
-  : src.replace(/(  wallsR: \[[^\]]*\],\n)/, `$1${denseLines}`);
+src = /\n {2}wallsLD: \[/.test(src)
+  ? src.replace(/ {2}wallsLD: \[[^\]]*\],\n {2}wallsRD: \[[^\]]*\],\n/, denseLines)
+  : src.replace(/( {2}wallsR: \[[^\]]*\],\n)/, `$1${denseLines}`);
 fs.writeFileSync(FILE, src);

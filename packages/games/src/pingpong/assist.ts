@@ -8,7 +8,7 @@ import {
   PP_EV_TABLE,
   type PpBall,
 } from './ball';
-import { PP_L, PP_NET_H, PP_PAD_Z, PP_R, PP_TOP, PP_W } from './constants';
+import { PP_L, PP_NET_H, PP_R, PP_TOP, PP_W } from './constants';
 
 /** Onde uma jogada vai quicar (se for boa). */
 export interface PpLanding {

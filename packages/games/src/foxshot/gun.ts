@@ -289,7 +289,6 @@ export class FsLoadout {
       pressed = true;
       this.buffered = 0;
     }
-    const altPressed = !!input.alt && !this.altWas;
     this.triggerWas = input.trigger;
     this.altWas = !!input.alt;
 

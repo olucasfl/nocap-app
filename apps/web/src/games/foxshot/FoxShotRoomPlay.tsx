@@ -270,7 +270,6 @@ function Match({ snapshot }: { snapshot: RoomSnapshot }) {
       phase: snapshot.phase,
       foxshot: snapRef.current.foxshot,
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshot.me, snapshot.phase, fxs?.net, fxs?.p2pHost, fxs?.startAt, fxs?.setup]);
   useEffect(() => () => netRef.current?.dispose(), []);
   const settings = useFsSettings();
@@ -2043,7 +2042,6 @@ function Match({ snapshot }: { snapshot: RoomSnapshot }) {
         /* sem tela cheia para sair */
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const setBoardState = useCallback((v: boolean) => setBoard((b) => (b === v ? b : v)), []);

@@ -14,6 +14,7 @@ function setup(n = 5, patch: Record<string, unknown> = {}) {
   return { e, ids, adv: (ms: number) => { t += ms; return e.tick(); } };
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const snap = (e: ImpostorSalaEngine, id: string) => e.snapshot(id) as unknown as { phase: string; mesa: Record<string, any> };
 
 /** Leva a mesa até o debate: todos veem o papel e todos dão as dicas na ordem. */
@@ -81,7 +82,8 @@ describe('Impostor em sala', () => {
     expect(done.mesa.result.word).toBeTruthy();
     expect(done.mesa.result.innocentsWin).toBe(true);
     expect(done.mesa.session.games).toBe(1);
-    expect(done.mesa.session.ranking.reduce((a: number, r: any) => a + r.points, 0)).toBeGreaterThan(0);
+    const total = (done.mesa.session.ranking as { points: number }[]).reduce((a, r) => a + r.points, 0);
+    expect(total).toBeGreaterThan(0);
   });
 
   it('durante a cerimônia a palavra e os pontos ainda não aparecem', () => {

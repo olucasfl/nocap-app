@@ -176,7 +176,7 @@ function PlayersPanel({ s, d }: P) {
     return free[Math.floor(Math.random() * free.length)] ?? AVATARS[0]!;
   };
   const [draft, setDraft] = useState(pick);
-  useEffect(() => { if (taken.has(draft)) setDraft(pick()); }, [s.players.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (taken.has(draft)) setDraft(pick()); }, [s.players.length]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const n = name.trim();
@@ -684,7 +684,7 @@ export function ResultScreen({ s, d }: P) {
     const t = window.setTimeout(() => play(s.shift === 'brusque' ? 'rankbig' : 'rankcalm'), 500);
     if (gained) play('win', 0.6);
     return () => window.clearTimeout(t);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <div className="im-screen mm-result" data-testid="mm-result">
       <TopBar center={<span className="im-status">Resultado</span>} />

@@ -133,7 +133,6 @@ export function FsShop({
     };
     window.addEventListener('keydown', kd, true);
     return () => window.removeEventListener('keydown', kd, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [col, buyKey, owned]);
 
   const mineChips = (

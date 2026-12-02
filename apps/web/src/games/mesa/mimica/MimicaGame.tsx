@@ -63,7 +63,7 @@ export function MimicaGame() {
     window.addEventListener('pointerdown', first, { once: true });
     return () => window.removeEventListener('pointerdown', first);
   }, []);
-  useEffect(() => saveSetup(s), [s.format, s.style, s.settings.seconds, s.settings.rounds]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => saveSetup(s), [s.format, s.style, s.settings.seconds, s.settings.rounds]);
 
   // fechar a aba, atualizar ou voltar pelo navegador no meio do turno: pergunta antes
   useEffect(() => {
@@ -96,7 +96,7 @@ export function MimicaGame() {
     const ms = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 700 : SPLASH_MS;
     const t = window.setTimeout(() => setDoneKey(sp.key), ms);
     return () => window.clearTimeout(t);
-  }, [sp?.key, doneKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sp?.key, doneKey]);
   const exit = () => void navigate({ to: '/mesa' });
   const who = s.schedule[s.turn] && s.phase !== 'mode' && s.phase !== 'final' ? mimerId(s) : null;
   return (

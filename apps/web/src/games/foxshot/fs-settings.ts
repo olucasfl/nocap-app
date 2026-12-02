@@ -226,7 +226,10 @@ export const useFsSettings = create<Store>((set, get) => ({
 
 function persist(s: Store) {
   try {
-    const { set: _s, bind: _b, reset: _r, ...data } = s;
+    const data: Record<string, unknown> = { ...s };
+    delete data.set;
+    delete data.bind;
+    delete data.reset;
     localStorage.setItem(KEY, JSON.stringify(data));
   } catch {
     /* sem armazenamento: vale só nesta sessão */

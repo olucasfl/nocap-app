@@ -88,7 +88,6 @@ export const KNIFE_HOLD = HOLD;
 
 const SLEEVE = new THREE.MeshStandardMaterial({ color: 0xe07a1a, roughness: 0.85, metalness: 0 });
 const PAW = new THREE.MeshStandardMaterial({ color: 0xf6f0e6, roughness: 0.8, metalness: 0 });
-const DARK = new THREE.MeshStandardMaterial({ color: 0x2b2118, roughness: 0.8, metalness: 0 });
 
 const UP = new THREE.Vector3(0, 1, 0);
 const tmp = new THREE.Vector3();

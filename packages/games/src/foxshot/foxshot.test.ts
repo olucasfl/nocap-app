@@ -962,7 +962,6 @@ describe('granadas', () => {
 
 // ---------------------------------------------------------------- Duna (spec 057)
 import {
-  fsDmNew, fsDmStep, fsDmFlash, type FsDmFoe, type FsDmAction,
   fsFlinch, fsFlinchAt, FsNetSim, fsNetParseInput, type FsNetCmd, type FsNetInput, type FsIntelPlayer,
   FS_MATCH_BOTS, fsMatchConfig, fsMatchResult, fsMatchScore, FS_MATCH_MINUTES,
 } from './index';

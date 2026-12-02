@@ -16,7 +16,6 @@ import {
   elimResolve,
   elimStart,
   imRoundView,
-  imImpostorLimit,
   scoreElimination,
   leaders,
   newSession,

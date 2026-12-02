@@ -23,7 +23,7 @@ import {
 import { GameChat } from '@/components/GameChat';
 import { PauseOverlay } from '@/components/PauseOverlay';
 import { GameMenu, GearButton, Keycap, NetBadge } from '@/components/GameMenu';
-import { IcFlag, IcTable } from '@/games/bola/BolaIcons';
+import { IcTable } from '@/games/bola/BolaIcons';
 import { GameTips, type TipRow } from '@/components/GameTips';
 import { RotateHint } from '@/components/RotateHint';
 import { pingSfx } from '@/lib/ping-audio';
@@ -36,8 +36,6 @@ import {
   serverNow,
   pausedMs,
   subscribeRoom,
-  useMeId,
-  useRoom,
 } from '@/lib/rooms';
 import { useAuth } from '@/lib/auth';
 import { PingPeer, type PingPeerMsg } from '@/lib/ping-p2p';
@@ -225,10 +223,6 @@ export function PingPlay({
   const oppBarRef = useRef<HTMLDivElement | null>(null);
   const oppCurRef = useRef<HTMLSpanElement | null>(null);
   const [guide, setGuide] = useState(readGuide);
-  // só o líder da sala encerra a partida
-  const myUserId = useMeId();
-  const hostId = useRoom((s) => s.snapshot?.hostId);
-  const isLeader = !!online && !!myUserId && hostId === myUserId;
   // painel de rede e fps (desligado por padrão; liga no menu)
   const [showNet, setShowNet] = useState(() => {
     try {

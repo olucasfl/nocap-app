@@ -155,7 +155,7 @@ type Surface = { cells: number; near: (x: number, z: number, h: number, tol?: nu
 /** A superfície visível do cenário (`core.bin`): o que o jogador vê, não só o que o modelo marca como dirigível. */
 async function loadSurface(): Promise<Surface> {
   // ferramenta em JS puro (a mesma que fecha as barreiras), sem tipos
-  // @ts-ignore
+  // @ts-expect-error acesso a campo interno nos testes
   const mod = (await import('../../../../tools/art/track/visible-surface.mjs')) as { loadVisibleSurface: (dir: string) => Surface };
   return mod.loadVisibleSurface(fileURLToPath(new URL('../../../../apps/web/public/foxgp/castle/', import.meta.url)));
 }
@@ -164,7 +164,7 @@ type Walls = { count: number; hit: (x: number, z: number, h: number, dx: number,
 
 /** As paredes do cenário que o jogador vê (`core.bin`): superfícies verticais ou íngremes na altura do kart. */
 async function loadWalls(surface: unknown): Promise<Walls> {
-  // @ts-ignore
+  // @ts-expect-error acesso a campo interno nos testes
   const mod = (await import('../../../../tools/art/track/visible-walls.mjs')) as { loadWalls: (dir: string, packs: string[], surface: unknown) => Walls };
   return mod.loadWalls(fileURLToPath(new URL('../../../../apps/web/public/foxgp/castle/', import.meta.url)), ['core'], surface);
 }
@@ -180,7 +180,7 @@ describe('Castle Circuit: física fiel ao visual (spec 086, seção 11)', () => 
       const nx = -t.tz[i]! * side;
       const nz = t.tx[i]! * side;
       const h0 = t.yAt(i * t.ds);
-      let best = walls.hit(t.x[i]!, t.z[i]!, h0, nx, nz, 40);
+      const best = walls.hit(t.x[i]!, t.z[i]!, h0, nx, nz, 40);
       let h = vs.near(t.x[i]!, t.z[i]!, h0);
       if (h === null) return best;
       let run = 0;

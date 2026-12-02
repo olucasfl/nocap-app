@@ -251,7 +251,6 @@ export class FsBombTactics {
   }
 
   private assign(w: FsBotWorld) {
-    const map = w.map;
     // terroristas: um carrega, o resto escolta; novatos só seguem o carregador; com 4+ um craque faz "lurk" na outra bomba
     const tr = this.bots(w, 'tr');
     const plan = this.plan;

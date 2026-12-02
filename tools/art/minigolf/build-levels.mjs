@@ -884,8 +884,6 @@ function grandCircuit() {
   const XT = XF + 2 * R; // fim da reta oeste de cima
   const L3 = 24; // reta oeste de cima (rio, descida, paredes deslizantes)
   const XA = XT + L3; // começo dela (logo depois da curva de cima)
-  const Z3 = -13.75 - 2 * R; // linha da reta oeste de cima
-  const ZN = Z3 + R; // onde a curva de cima começa (rumo norte)
   const XN = XA + R; // x da reta norte depois do loop
   const OX = XN - 3.86, OZ = -3.25; // entrada do loop
   const CX1 = OX - 1.5, W1 = 6; // corredor de subida: 6 m, com a área de manobra da tacada em diagonal do loop
@@ -1008,7 +1006,6 @@ function kit(L) {
     else L.quad(a, b, c, d, mat);
   };
   const K = { P: [0, 0], CH: 0 };
-  const V = (p, y) => [p[0], y, p[1]];
   // corredor reto rumo ao norte (-z): piso, muros baixos do tamanho do original e rampas suaves (`ramps`) e vãos (`gaps`)
   K.lane = (cx, zs, len, o = {}) => {
     const w = o.W ?? 5, gaps = o.gaps ?? [], ramps = o.ramps ?? [];
