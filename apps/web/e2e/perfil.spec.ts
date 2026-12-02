@@ -44,3 +44,18 @@ test('meu perfil: editar o "sobre mim" salva frase, cor, favorito e privacidade'
   await expect(page.getByTestId('favorite-card')).toContainText('Mini Golf');
   await page.screenshot({ path: 'test-results/perfil-meu.png' });
 });
+
+test('servidor antigo (sem /meta): o editor avisa antes e não deixa salvar', async ({ page }) => {
+  (globalThis as { __oldServer?: boolean }).__oldServer = true;
+  try {
+    await installApi(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/perfil');
+    await page.getByRole('button', { name: 'Agora não' }).click({ timeout: 1500 }).catch(() => undefined);
+    await page.getByTestId('about-open').click();
+    await expect(page.getByTestId('about-server-old')).toBeVisible();
+    await expect(page.getByTestId('about-save')).toBeDisabled();
+  } finally {
+    (globalThis as { __oldServer?: boolean }).__oldServer = false;
+  }
+});

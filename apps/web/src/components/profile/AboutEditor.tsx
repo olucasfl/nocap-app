@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/lib/api-client';
+import { useServerFeature } from '@/lib/server-meta';
 import { AVATAR_COLORS, BIO_MAX, FAVORITE_GAMES, saveMyProfile, type MyProfile } from '@/lib/profile';
 import './profile-v2.css';
 
@@ -19,6 +20,8 @@ export function AboutEditor({ initial, onClose }: { initial: MyProfile; onClose:
   const [showRecords, setShowRecords] = useState(initial.showRecords ?? true);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<'me' | 'privacy'>('me');
+  // API ainda sem o perfil (deploy atrasado): avisa antes de tentar
+  const serverHasProfile = useServerFeature('profile') !== false;
   const first = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     first.current?.focus();
@@ -88,6 +91,11 @@ export function AboutEditor({ initial, onClose }: { initial: MyProfile; onClose:
           </div>
         )}
 
+        {!serverHasProfile && (
+          <p className="pfv-edit-err" role="status" data-testid="about-server-old">
+            O servidor ainda está sendo atualizado. Tente de novo em alguns minutos.
+          </p>
+        )}
         {error && (
           <p className="pfv-edit-err" role="alert">
             {error}
@@ -97,7 +105,7 @@ export function AboutEditor({ initial, onClose }: { initial: MyProfile; onClose:
           <button type="button" className="btn ghost" onClick={onClose}>
             Cancelar
           </button>
-          <button type="button" className="btn alt" data-testid="about-save" disabled={save.isPending} onClick={() => save.mutate()}>
+          <button type="button" className="btn alt" data-testid="about-save" disabled={save.isPending || !serverHasProfile} onClick={() => save.mutate()}>
             {save.isPending ? 'Salvando...' : 'Salvar'}
           </button>
         </div>

@@ -32,3 +32,16 @@ Plano escolhido pelo Lucas (2026-10-06). O Fly.io deixou de ter plano grátis pa
 - **Limite de login por IP:** o Better Auth lê o IP em `X-Forwarded-For` (já configurado). Atrás do Render o primeiro valor é o do cliente, mas ele pode ser forjado. Revisar `advanced.ipAddress.trustedProxies` antes de abrir.
 - Limite de buscas em `/users/search` (hoje sem limite além do login).
 - Verificação de e-mail e "esqueci a senha" (precisa de provedor de e-mail).
+
+## Ordem de publicar (spec 092)
+
+O site (Vercel) e a API (Render) são publicados à parte; um recurso novo que depende dos dois só funciona quando os dois estão na mesma versão.
+
+1. Publique a **API** primeiro (Render: *Manual Deploy → Deploy latest commit*, se o deploy automático estiver desligado) e espere o status ficar verde.
+2. Confira `GET <URL da API>/meta`: ele devolve `{ commit, features }`. O `commit` deve ser o mesmo da `main`, e `features` deve listar o recurso novo.
+3. Só depois publique o **site** (Vercel).
+4. Se a API ficar para trás, o site avisa "O servidor ainda está sendo atualizado" nas telas que dependem de recurso novo (o editor do "Sobre mim", as configurações de aviso) em vez de falhar ao salvar.
+
+Para um recurso novo que o site exige da API, acrescente o nome dele em `SERVER_FEATURES` (`apps/api/src/health/meta.controller.ts`) e use `useServerFeature('nome')` no site.
+
+Se o build da API falhar no Render, abra o log, procure a primeira linha `error TS` e corrija; a CI (`.github/workflows/ci.yml`) roda o mesmo build e os testes a cada push.
