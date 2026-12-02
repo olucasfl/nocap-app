@@ -408,7 +408,6 @@ export function FsMenu({
   exitTo = '/',
   exitLabel = 'Sair do Counter Fox',
   endLabel = 'Encerrar a partida',
-  endConfirm = true,
   onBack,
   backLabel = 'Voltar ao menu do Counter Fox',
   online,

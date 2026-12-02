@@ -3,7 +3,6 @@ import {
   ATR_CROC_HEAD,
   ATR_DIRS,
   ATR_DT,
-  ATR_FLOW_HALF,
   ATR_HALF_COLS,
   ATR_HERO_R,
   ATR_LOG_SLACK,

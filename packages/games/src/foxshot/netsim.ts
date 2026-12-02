@@ -9,7 +9,7 @@ import { fsAssister, type FsDamageEntry } from './assist';
 import { fsFlinch, fsFlinchAt, fsIsBackstab } from './damage';
 import type { FsSpawn } from './spawn';
 import { fsMapById, type FsMapApi } from './maps';
-import { FsBombMatch, fsBombBlastDamage, fsOtherSide, type FsBombConfig, type FsSide } from './bomb';
+import { FsBombMatch, fsBombBlastDamage, type FsBombConfig, type FsSide } from './bomb';
 import { fsBotLevelAt, fsDmFlash, fsDmHear, fsDmHurt, fsDmNew, fsDmPickWeapon, fsDmStep, type FsBotLevel, type FsDmBrain, type FsDmFoe } from './dm';
 import { FsBombTactics } from './bombbots';
 import { fsClearLine, fsFlashEffect, fsFragDamage, fsGrenadeLaunch, fsGrenadeStep, FS_GRENADES, FS_SMOKE, type FsGrenadeBody, type FsGrenadeId, type FsSmoke } from './grenades';

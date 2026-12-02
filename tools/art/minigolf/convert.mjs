@@ -15,11 +15,6 @@ const quatMul = (a, b) => [
   a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
   a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
 ];
-const quatAxis = (axis, ang) => {
-  const l = Math.hypot(...axis) || 1;
-  const s = Math.sin(ang / 2) / l;
-  return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(ang / 2)];
-};
 function rotate(q, v) {
   const [x, y, z, w] = q;
   const n = Math.hypot(x, y, z, w) || 1;
@@ -122,7 +117,7 @@ for (let n = 1; n <= 20; n++) {
     }
   });
 
-  E.forEach((e, idx) => {
+  E.forEach((e) => {
     if (e.type !== 'model' && e.type !== 'geo' && e.type !== 'water') return;
     if (e.type === 'model' && e.ignore_physics) return;
     const isWater = e.type === 'water';

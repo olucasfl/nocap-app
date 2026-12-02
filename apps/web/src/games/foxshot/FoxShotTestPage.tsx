@@ -3189,7 +3189,6 @@ export function FoxShotTestPage({
       controls.detach();
       scene.dispose();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [touch]);
 
   const resumeRef = useRef<() => void>(() => undefined);

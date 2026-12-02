@@ -14,7 +14,6 @@ import {
   atravessaRoomWorld,
   atravessaTickAt,
   type AtravessaRoomMode,
-  type AtravessaRoomSize,
 } from '@nocap/games';
 import {
   ColorRoomEngine,

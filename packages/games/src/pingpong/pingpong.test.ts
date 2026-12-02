@@ -897,7 +897,7 @@ describe('saque de ponta a ponta', () => {
       const hit = ev.some((e) => e.type === 'hit');
       const net = ev.some((e) => e.type === 'net');
       const fault = ev.some((e) => e.type === 'fault');
-      const b1 = ev.find((e) => e.type === 'bounce') as any;
+      const b1 = ev.find((e) => e.type === 'bounce') as unknown as { side: number; tick?: number; x: number; y: number; z: number; v?: number };
       const key = !hit
         ? 'sem-batida'
         : net
