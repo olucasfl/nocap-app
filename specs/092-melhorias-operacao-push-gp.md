@@ -1,6 +1,6 @@
 # Spec 092: Operação, avisos no celular (push), Fox GP e espectador do Impostor
 
-Pedido do Lucas (02/12/2026), itens 1, 2, 3, 5, 6, 7, 9, 16 e 18 da lista de melhorias. Status: **rascunho, aguardando os "sim" da seção 3** (banco, dependência, segredos, agendador).
+Pedido do Lucas (02/12/2026), itens 1, 2, 3, 5, 6, 7, 9, 16 e 18 da lista de melhorias. Status: **feita (02/12/2026), falta o que só aparelho real mostra** (push em Android e iPhone, calibrar o peso da liderança jogando) e aplicar a migration `0012` e configurar as chaves (seção 7).
 
 ## 1. Itens e o que muda
 
@@ -33,7 +33,7 @@ Ordem de entrega e dependências estão na seção 5.
 
 1. **Banco (item 9):** tabela nova `push_subscriptions` (migration `0012`, só cria; nada destrutivo). Sem ela não há como mandar push. Comando pronto na etapa 9.2.
 2. **Dependência (item 9):** `web-push` na API (envio padrão Web Push/VAPID). Fora da stack do brief, então pergunto.
-3. **Segredos (item 9):** par de chaves VAPID. A **pública** vai para o site (`VITE_VAPID_PUBLIC_KEY`); a **privada** e o contato (`VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`) ficam só nas variáveis do Render. Nunca em arquivo versionado. Eu gero o par com um comando e você cola no painel.
+3. **Segredos (item 9):** par de chaves VAPID. A **pública** o site recebe sozinho pelo `GET /meta` (campo `pushKey`, sem variável no site); a **privada** e o contato (`VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`) ficam só nas variáveis do Render. Nunca em arquivo versionado. Eu gero o par com um comando e você cola no painel.
 4. **Agendador (item 9):** o plano grátis do Render **dorme** sem acesso, então um relógio dentro da API não dispara. A lembrança de sequência precisa de um gatilho de fora: um **Cron Job do Render** ou um **GitHub Actions agendado** chamando `POST /internal/push/streak` com um segredo (`CRON_SECRET`). Recomendo o GitHub Actions (grátis, sem mexer no plano). Qual você prefere?
 5. **Service worker (item 9):** trocar o PWA de "só cache" para um service worker nosso (`injectManifest`), que mantém o cache atual e acrescenta o push. Muda o jeito como o app atualiza; testo antes de lançar.
 
@@ -84,9 +84,9 @@ Ordem de entrega e dependências estão na seção 5.
 **O que chega:** (a) convite de sala; (b) "sua sequência de N dias acaba hoje" (lembrete) e, no dia seguinte, aviso curto de que perdeu, se a pessoa deixou ligado. Nada além disso.
 
 **Servidor**
-- Tabela `push_subscriptions` (`id`, `user_id`, `endpoint` único, `p256dh`, `auth`, `tz` IANA, `ua` curto, `created_at`, `last_ok_at`). Preferências por tipo ficam em `user_prefs.data.push = { invites: boolean, streak: boolean }` (padrão ligado), sem migração extra.
+- Tabela `push_subscriptions` (`id`, `user_id`, `endpoint` único, `p256dh`, `auth`, `ua` curto, `created_at`, `last_ok_at`; o fuso não é guardado porque o dia das sequências é o de São Paulo para todos). Preferências por tipo ficam em `user_prefs.data.push = { invites: boolean, streak: boolean }` (padrão ligado), sem migração extra.
 - `PushModule`: `POST /me/push/subscribe`, `DELETE /me/push/subscribe` (por endpoint), `GET/PUT /me/prefs/push`, `POST /internal/push/streak` (protegido por `CRON_SECRET`, chamado pelo agendador).
-- Envio com `web-push`; resposta 404/410 apaga a assinatura. Limite: no máximo 1 push de convite por pessoa a cada 20 s, 1 de sequência por dia.
+- Envio feito por nós com `node:crypto` (RFC 8291 e RFC 8292, conferido com o exemplo do próprio RFC), sem dependência nova; resposta 404/410 apaga a assinatura. Limite: no máximo 1 push de convite por pessoa a cada 20 s, 1 de sequência por dia.
 - **Convite:** ao criar o convite (`invites.service.send`), se o convidado está **offline** (sem batimento recente) e tem assinatura e `invites: true`, manda push "@fulano te chamou para uma sala de Mini Golf", que ao tocar abre `/sala/CODIGO`. Online não recebe push (já vê o aviso no app).
 - **Sequência:** o gatilho roda 1 vez por hora; para cada assinatura cuja hora local está entre 19h e 20h e que tem sequência >= 2 dias e ainda não visitou hoje (`visitDays`), manda o lembrete. O aviso de "perdeu" sai na primeira hora local depois da virada. Sem visitar, sem repetição.
 
@@ -113,7 +113,7 @@ Ordem de entrega e dependências estão na seção 5.
 **Nova regra (Arcade, com e sem poderes): "peso da liderança".** O 1º lugar corre um pouco pior; quanto maior a vantagem, maior a penalidade, com teto. Nada de parede invisível nem de parar o carro:
 
 - Só vale na corrida (não na classificação) e só para quem está em 1º **e** com vantagem sobre o 2º maior que `GP_LEAD_FREE_M` (hoje [AJUSTAR] ~12 m); abaixo disso, nenhuma penalidade.
-- Penalidade cresce de forma suave com a vantagem até `GP_LEAD_FULL_M` (~80 m): **velocidade máxima até -6%**, **aceleração até -12%**, **força do vácuo para quem vem atrás +25%**. Tetos fixos, escolhidos para o líder ainda poder ganhar com bom pilotamento.
+- Penalidade cresce de forma suave com a vantagem até `GP_LEAD_FULL_M` (~80 m): **velocidade máxima até -7%** e **aceleração até -15%**. Tetos fixos, escolhidos por simulação de bots para o líder ainda poder ganhar com bom pilotamento. (O Arcade não tem vácuo, então não há bônus de vácuo para quem vem atrás.)
 - Some assim que o 2º chega perto (suave, sem "degrau"). Não se aplica no Realista.
 - A mesma conta roda no `world.ts` compartilhado (servidor e aparelhos iguais), para bot e gente; no online é uma **regra da sala** ("Ajuda para quem está atrás", ligada por padrão, só o líder muda) e no offline uma opção na tela inicial.
 - HUD: uma faixa discreta "Peso da liderança" com ícone só quando está valendo, para a pessoa entender por que ficou mais lenta.
@@ -163,3 +163,14 @@ Cada etapa termina com testes, commit em `develop` e, quando você pedir, `main`
 - **Render grátis:** a primeira chamada depois de dormir pode levar ~50 s; o gatilho da sequência precisa tolerar isso (tentar de novo uma vez).
 - **Peso da liderança:** mexe na sensação de corrida; por isso o teto baixo, a faixa no HUD e a opção de desligar.
 - **Push e privacidade:** textos curtos, sem dados de quem não é amigo; a pessoa pode desligar tudo no perfil e a assinatura é apagada.
+
+## 7. O que foi feito e o que falta (02/12/2026)
+
+**Feito e testado:** 1 (`GET /meta`, `useServerFeature`, aviso no editor, `docs/DEPLOY.md`), 2 (os 10 arquivos de integração passam; CI em `.github/workflows/ci.yml`), 3 (lint com 0 erros), 5 (`clearRoom`, `GET /me/room/open/:code`, aviso "Essa sala já acabou", batimento a cada 15 s), 6 (Fox GP só assiste com a corrida andando), 7 (`CODIGO|mensagem` na entrada e `errorCode` na sala; as telas decidem por código), 16 (espectador do Impostor com a mesa pública, sem papel nem palavra: teste no motor), 18 (regra "peso da liderança", simulação de bots e medição de rede: 12 carros e 12 pessoas = 301 KB/s; 20 carros e 12 pessoas = 456 KB/s; 20 carros e 4 pessoas = 125 KB/s) e 9 (envio, assinaturas, preferências, convite offline, gatilho de sequência, popup, guia do iPhone, perfil).
+
+**Falta (precisa de você ou de aparelho real):**
+- Aplicar a migration `0012_push_subscriptions` (`pnpm db:migrate`) e configurar `VAPID_*` e `CRON_SECRET` no Render, mais `API_URL` e `CRON_SECRET` nos segredos do GitHub (passo a passo em `docs/DEPLOY.md`).
+- Testar o push em Android, iPhone instalado e computador (nada disto roda sem aparelho).
+- Calibrar o peso da liderança jogando (`GP_LEAD_*` seguem `[AJUSTAR]`); e medir um celular de verdade como líder (a rede foi medida por simulação do JSON do estado).
+- Espectador do Impostor e do Fox GP (lado do site) sem e2e com gente de verdade; o e2e `spectate-scenes` cobre Ping, Atravessa!, Desmorona! e as rodadas, mas Impostor e Fox GP ficaram só nos testes de motor.
+- `e2e/foxgp.spec.ts` tem testes que já falhavam antes (esperam o Arcade como padrão da tela inicial; o padrão é Realista).

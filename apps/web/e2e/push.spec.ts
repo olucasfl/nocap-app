@@ -137,3 +137,37 @@ test('servidor sem push (sem as chaves): nada aparece', async ({ page }) => {
   await expect(page.getByTestId('push-prompt')).toHaveCount(0);
   await expect(page.getByTestId('push-settings')).toHaveCount(0);
 });
+
+for (const vp of [
+  { name: 'celular em pé', w: 375, h: 667 },
+  { name: 'celular deitado', w: 667, h: 375 },
+  { name: 'celular pequeno', w: 320, h: 568 },
+]) {
+  test(`popup e Avisos cabem na tela: ${vp.name}`, async ({ page }) => {
+    await fakePush(page);
+    await installApi(page, { push: true });
+    await page.setViewportSize({ width: vp.w, height: vp.h });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Agora não' }).first().click({ timeout: 1200 }).catch(() => undefined);
+    const prompt = page.getByTestId('push-prompt');
+    await expect(prompt).toBeVisible({ timeout: 15_000 });
+    const card = await prompt.locator('.pp').boundingBox();
+    expect(card!.y).toBeGreaterThanOrEqual(0);
+    expect(card!.y + card!.height).toBeLessThanOrEqual(vp.h + 1);
+    expect(card!.x).toBeGreaterThanOrEqual(0);
+    expect(card!.x + card!.width).toBeLessThanOrEqual(vp.w + 1);
+    for (const id of ['push-enable', 'push-later']) {
+      const b = await page.getByTestId(id).boundingBox();
+      expect(b!.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.getByTestId('push-later').click();
+    await page.goto('/perfil');
+    await page.getByTestId('push-settings').scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    for (const id of ['push-device', 'push-invites', 'push-streak']) {
+      const b = await page.getByTestId(id).boundingBox();
+      expect(b!.height).toBeGreaterThanOrEqual(44);
+      expect(b!.x + b!.width).toBeLessThanOrEqual(vp.w + 1);
+    }
+  });
+}
