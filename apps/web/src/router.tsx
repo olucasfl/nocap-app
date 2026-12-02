@@ -23,6 +23,7 @@ import type { Mode as TimeMode } from '@/games/time/types';
 import type { Mode as EcoMode } from '@/games/eco/types';
 import { Friends } from '@/screens/Friends';
 import { FriendProfile } from '@/screens/FriendProfile';
+import { PushPrompt } from '@/components/PushPrompt';
 import { RematchCallPopup } from '@/components/final/RematchCallPopup';
 import { Hub } from '@/screens/Hub';
 import { Login } from '@/screens/Login';
@@ -36,6 +37,7 @@ const rootRoute = createRootRoute({
       <NetworkStatus />
       <Outlet />
       <InviteBanner />
+      <PushPrompt />
       <RematchCallPopup />
       <PresenceBeat />
       <ProgressSync />

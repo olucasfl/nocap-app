@@ -116,7 +116,7 @@ export function AboutEditor({ initial, onClose }: { initial: MyProfile; onClose:
 }
 
 /** Um interruptor de verdade (trilho e bolinha), com o título e uma linha de explicação. */
-function Toggle({ title, text, checked, disabled, onChange, testId }: { title: string; text: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void; testId: string }) {
+export function Toggle({ title, text, checked, disabled, onChange, testId }: { title: string; text: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void; testId: string }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-disabled={disabled || undefined} data-testid={testId} className="pfv-tg" onClick={() => !disabled && onChange(!checked)}>
       <span className="pfv-tg-txt">

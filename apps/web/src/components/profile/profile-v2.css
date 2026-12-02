@@ -367,3 +367,8 @@
 .pfv-tg[aria-checked='true'] .pfv-tg-track { background: var(--green); }
 .pfv-tg[aria-checked='true'] .pfv-tg-track i { transform: translateX(22px); background: var(--white); }
 @media (prefers-reduced-motion: reduce) { .pfv-tg-track i { transition: none; } }
+
+/* Avisos no perfil: um embaixo do outro (o grupo `pf2-group` é uma coluna) */
+.pfv-push { display: grid; gap: 0; }
+.pfv-push .pfv-tg:first-of-type { margin-top: 4px; }
+.pfv-tg[aria-disabled='true'] .pfv-tg-track { opacity: 0.6; }

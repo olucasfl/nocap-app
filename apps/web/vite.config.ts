@@ -126,6 +126,8 @@ export default defineConfig(({ mode, command }) => {
           ],
         },
         workbox: {
+          // notificações push: o cache segue com o workbox e os eventos de push vêm de `public/push-sw.js`
+          importScripts: ['push-sw.js'],
           globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
           // A prévia de compartilhamento é só para crawlers: não precisa ficar no cache do app.
           globIgnores: ['og-image.png'],

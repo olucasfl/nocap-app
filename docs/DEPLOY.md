@@ -45,3 +45,15 @@ O site (Vercel) e a API (Render) são publicados à parte; um recurso novo que d
 Para um recurso novo que o site exige da API, acrescente o nome dele em `SERVER_FEATURES` (`apps/api/src/health/meta.controller.ts`) e use `useServerFeature('nome')` no site.
 
 Se o build da API falhar no Render, abra o log, procure a primeira linha `error TS` e corrija; a CI (`.github/workflows/ci.yml`) roda o mesmo build e os testes a cada push.
+
+## Notificações push (spec 092, item 9)
+
+Sem estas variáveis o push fica desligado (o site nem mostra o popup nem a seção Avisos).
+
+1. **Banco:** a tabela das assinaturas vem da migration `0012_push_subscriptions`. Ela só cria a tabela (nada é apagado). Aplique com `pnpm db:migrate`, depois de conferir o `DATABASE_URL_MIGRATIONS`.
+2. **Chaves:** rode `node apps/api/scripts/gen-vapid.mjs` e cole as quatro linhas nas variáveis de ambiente do serviço da API no Render: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (um `mailto:` seu) e `CRON_SECRET`. A privada e o `CRON_SECRET` nunca vão para arquivo, commit, log ou chat. O site descobre a chave pública sozinho pelo `GET /meta`.
+3. **Agendador:** o fluxo `.github/workflows/streak-push.yml` chama `POST /internal/push/streak` de hora em hora. No GitHub (Settings, Secrets and variables, Actions) crie `API_URL` (a URL da API, sem barra no fim) e `CRON_SECRET` (o mesmo valor da API). Rode uma vez à mão (Run workflow) para conferir.
+4. **Ordem:** migration, variáveis da API, deploy da API (confira `/meta`: deve trazer `push` em `features` e a `pushKey`), depois o site.
+5. **Teste em aparelho de verdade** (não dá para automatizar): Android Chrome (popup, ligar, convite com o app fechado), iPhone (instalar na Tela de Início, abrir pelo ícone, ligar no Perfil) e computador. Peça a um amigo para convidar você para uma sala com o app fechado e confira a notificação.
+
+O lembrete de sequência sai às 19h (horário de São Paulo) para quem tem 2 dias ou mais e ainda não entrou no dia; o aviso de que perdeu sai às 9h do dia seguinte. No máximo um de cada por pessoa por dia. Convites só chegam por push a quem está fora do app.

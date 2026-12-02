@@ -9,6 +9,7 @@ import { Records } from '@/components/Records';
 import { useMyWordsSummary } from '@/components/WordsProgress';
 import { ProfileEdit, type EditStep } from '@/components/ProfileEdit';
 import { AboutEditor } from '@/components/profile/AboutEditor';
+import { PushSettings } from '@/components/profile/PushSettings';
 import { FavoriteCard, Highlights, ProfileHero } from '@/components/profile/ProfileParts';
 import { fetchMyProfile } from '@/lib/profile';
 import { logout, useAuth } from '@/lib/auth';
@@ -168,6 +169,7 @@ export function Profile() {
             username={user.username ?? ''}
             onStep={setEditing}
           />
+          <PushSettings />
           <section className="pf2-group" aria-label="Aplicativo">
             <InstallApp />
           </section>

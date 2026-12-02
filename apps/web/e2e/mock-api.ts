@@ -105,11 +105,17 @@ export interface MockOptions {
   failClassic?: boolean;
   /** Partida do Block Classic que já está guardada na conta (de outro aparelho). */
   remoteBlocksRun?: Record<string, unknown>;
+  /** O servidor tem notificações push (aparece o popup "Ligar os avisos?" e a seção Avisos do perfil). */
+  push?: boolean;
+  /** Chamadas de push que o teste quer conferir. */
+  pushLog?: { subscribed: unknown[]; prefs: unknown[]; removed: unknown[] };
 }
 
 export async function installApi(page: Page, opts: MockOptions = {}) {
   let remoteRun: unknown = opts.remoteBlocksRun ?? null;
   const myProfile: Record<string, unknown> = {};
+  const pushSubs: string[] = [];
+  const pushPrefs = { invites: true, streak: true };
   await page.addInitScript((user) => {
     localStorage.setItem('nocap-token', 'tok');
     localStorage.setItem('nocap-user', JSON.stringify(user));
@@ -171,7 +177,30 @@ export async function installApi(page: Page, opts: MockOptions = {}) {
     // o que a API sabe fazer (spec 092): `?oldserver` simula uma API antiga, sem `/meta`
     if (path === '/meta') {
       if ((globalThis as { __oldServer?: boolean }).__oldServer) return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '{}' });
-      return json(route, { commit: 'test', features: ['profile', 'room-codes', 'room-error-codes', 'invites-playing', 'push'] });
+      return json(route, {
+        commit: 'test',
+        features: ['profile', 'room-codes', 'room-error-codes', 'invites-playing', ...(opts.push ? ['push'] : [])],
+        pushKey: opts.push ? 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8' : null,
+      });
+    }
+    // notificações push (spec 092): estado em memória
+    if (path === '/me/push' && method === 'GET') return json(route, { devices: pushSubs.length, thisDevice: pushSubs.includes(url.searchParams.get('endpoint') ?? '-'), prefs: pushPrefs });
+    if (path === '/me/push/subscribe' && method === 'POST') {
+      const ep = (body as { endpoint?: string }).endpoint ?? '';
+      if (!pushSubs.includes(ep)) pushSubs.push(ep);
+      opts.pushLog?.subscribed.push(body);
+      return json(route, { ok: true });
+    }
+    if (path === '/me/push/subscribe' && method === 'DELETE') {
+      const ep = (body as { endpoint?: string }).endpoint ?? '';
+      pushSubs.splice(0, pushSubs.length, ...pushSubs.filter((e) => e !== ep));
+      opts.pushLog?.removed.push(body);
+      return json(route, { ok: true });
+    }
+    if (path === '/me/push/prefs' && method === 'PUT') {
+      Object.assign(pushPrefs, body);
+      opts.pushLog?.prefs.push(body);
+      return json(route, { prefs: pushPrefs });
     }
     // a sala do amigo (ABCD) já fechou; qualquer outra está aberta
     if (path.startsWith('/me/room/open/')) return json(route, { open: !path.endsWith('/ABCD'), playing: false, game: null });
