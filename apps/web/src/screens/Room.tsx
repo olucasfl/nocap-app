@@ -339,6 +339,8 @@ function RoomPageInner({ code, game = 'color' }: { code?: string; game?: RoomGam
       return withDock(<GolfRoomPlay snapshot={snapshot} />, snapshot);
     }
     // as telas de partida destes jogos já sabem assistir (câmera segue quem corre/joga): quem assiste usa a cena de verdade
+    // Impostor: a mesa de verdade (fichas, vez, dicas, votos), fora do lobby (que tem o botão de entrar para jogar)
+    if (snapshot.game === 'impostor' && snapshot.phase !== 'lobby') return <ImpostorSala snapshot={snapshot} />;
     // jogos de rodada: a tela da rodada (a mesma dos jogadores), só para olhar
     if ((inPlay || snapshot.phase === 'reveal') && ['color', 'time', 'eco'].includes(snapshot.game)) {
       return withDock(<SpectatorStage snapshot={snapshot} />, snapshot);
