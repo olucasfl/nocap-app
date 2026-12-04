@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GOLF_BALL_RADIUS, golfNewBall } from './physics';
+import { GOLF_BALL_RADIUS, GOLF_DT, golfNewBall } from './physics';
 import { GOLF_ROOM_DEFAULTS, GolfHoleSim, golfBallCollide, golfPickLevels } from './online';
 import { GOLF_TIERS } from './rules';
 import { golfServerLevel } from './server-levels';
@@ -76,5 +76,62 @@ describe('Mini Golf online', () => {
     expect(sim.finished).toBe(true);
     expect(sim.counted('a')).toBeLessThanOrEqual(2);
     expect(GOLF_ROOM_DEFAULTS.holes).toBe(9);
+  });
+});
+
+describe('estouro de tacadas nunca trava o buraco (spec 092)', () => {
+  const data = golfServerLevel(1);
+  const run = (sim: GolfHoleSim, seconds: number, stop: () => boolean) => {
+    for (let i = 0; i < seconds / GOLF_DT && !stop(); i++) sim.step();
+  };
+
+  it('bola que volta ao ponto da tacada (fora do campo) sem tacadas sobrando estoura, não fica presa "pronta"', () => {
+    const sim = new GolfHoleSim(data, ['a', 'b'], { collide: false, seconds: 600, limit: 3 });
+    const p = sim.players.get('a')!;
+    p.strokes = 3;
+    p.status = 'roll';
+    p.ball.pos = [0, -50, 0]; // caiu no limbo na última tacada
+    p.ball.moving = true;
+    run(sim, 2, () => p.status === 'failed');
+    expect(p.status).toBe('failed');
+  });
+
+  it('jogador "pronto" com o limite já gasto estoura sozinho', () => {
+    const sim = new GolfHoleSim(data, ['a'], { collide: false, seconds: 600, limit: 2 });
+    const p = sim.players.get('a')!;
+    p.strokes = 2;
+    p.status = 'aim';
+    sim.step();
+    expect(p.status).toBe('failed');
+    expect(sim.finished).toBe(true);
+  });
+
+  it('um acertou e os outros dois estouraram: o buraco fecha (último mapa)', () => {
+    const sim = new GolfHoleSim(data, ['a', 'b', 'c'], { collide: true, seconds: 600, limit: 3 });
+    sim.players.get('a')!.status = 'holed';
+    for (const id of ['b', 'c']) {
+      const p = sim.players.get(id)!;
+      p.strokes = 3;
+      p.status = 'roll';
+      p.ball.pos = [0, -50, 0];
+      p.ball.moving = true;
+    }
+    run(sim, 3, () => sim.finished);
+    expect(sim.finished).toBe(true);
+    expect(sim.counted('b')).toBe(sim.counted('c'));
+    expect(sim.counted('a')).toBeLessThan(sim.counted('b'));
+  });
+
+  it('bola que não assenta é parada à força e o buraco segue', () => {
+    const sim = new GolfHoleSim(data, ['a'], { collide: false, seconds: 600, limit: 1 });
+    const p = sim.players.get('a')!;
+    expect(sim.shoot('a', [0, 1], 0.01)).toBe(true);
+    // finge uma bola que nunca assenta: mantém a velocidade acima do limite de "parada"
+    for (let i = 0; i < 40 / GOLF_DT && p.status === 'roll'; i++) {
+      p.ball.slowTime = 0;
+      sim.step();
+      if (p.ball.moving) p.ball.vel = [0.3, p.ball.vel[1], 0];
+    }
+    expect(p.status).toBe('failed'); // parada à força, sem tacadas: estourou
   });
 });

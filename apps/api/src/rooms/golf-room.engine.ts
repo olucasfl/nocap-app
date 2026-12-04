@@ -22,6 +22,8 @@ import {
 } from '@nocap/games';
 import { ColorRoomEngine, RoomError, type EngineOptions, type FinalRow } from './color-room.engine';
 
+/** Folga (ms) depois do fim do tempo do buraco antes de o servidor fechá-lo à força. */
+const GOLF_HOLE_GRACE_MS = 4000;
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const STATUS = { aim: 0, roll: 1, holed: 2, failed: 3 } as const;
@@ -228,6 +230,11 @@ export class GolfRoomEngine extends ColorRoomEngine {
       if (sig !== this.lastStatusSig) {
         this.lastStatusSig = sig;
         this.dirty = true;
+      }
+      // rede de segurança pelo relógio de verdade: se por qualquer motivo o buraco passou do tempo e ainda não fechou
+      // (a simulação anda em passos limitados), o servidor fecha à força em vez de deixar a sala presa
+      if (!this.sim.finished && now > this.stageEndsAt + GOLF_HOLE_GRACE_MS) {
+        for (const p of this.sim.players.values()) this.sim.forceFail(p.id);
       }
       if (this.sim.finished) this.closeHole();
     } else if (this.stage === 'cleared' && now >= this.stageEndsAt) {
