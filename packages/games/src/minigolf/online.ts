@@ -13,6 +13,8 @@ export const GOLF_ROOM_TIERS = ['mix', 'easy', 'medium', 'hard'] as const;
 export type GolfRoomTier = (typeof GOLF_ROOM_TIERS)[number];
 /** Depois que alguém encaça, os outros têm só mais este tempo (s) para terminar o buraco. */
 export const GOLF_LAST_CALL_S = 60;
+/** Uma bola que rola mais que isto (s) sem assentar é parada à força: não trava o buraco. */
+export const GOLF_ROLL_MAX_S = 25;
 export const GOLF_ROOM_DEFAULTS = { holes: 9, tier: 'mix' as GolfRoomTier, seconds: 180, collide: true };
 
 /**
@@ -82,6 +84,8 @@ export interface GolfPlayer {
   inWaterFor: number;
   lastRim: boolean;
   lastBounce: number;
+  /** Há quanto tempo (s) a bola da última tacada ainda não assentou. */
+  rollingFor: number;
 }
 /** Acontecimentos que viram som e animação nos aparelhos. `v` é a força, quando faz sentido. */
 export interface GolfEvent {
@@ -112,7 +116,7 @@ export class GolfHoleSim {
     this.level = new GolfLevel(data);
     for (const id of ids) {
       const ball = golfNewBall(data);
-      this.players.set(id, { id, ball, strokes: 0, status: 'aim', start: [...ball.pos] as V3, stoppedFor: 0, inWaterFor: 0, lastRim: false, lastBounce: -1 });
+      this.players.set(id, { id, ball, strokes: 0, status: 'aim', start: [...ball.pos] as V3, stoppedFor: 0, inWaterFor: 0, lastRim: false, lastBounce: -1, rollingFor: 0 });
     }
   }
 
@@ -126,6 +130,7 @@ export class GolfHoleSim {
     golfHit(p.ball, dir, pw);
     p.strokes++;
     p.stoppedFor = 0;
+    p.rollingFor = 0;
     p.status = 'roll';
     this.events.push({ type: 'hit', id, v: pw });
     return true;
@@ -156,6 +161,12 @@ export class GolfHoleSim {
     for (const p of this.players.values()) {
       if (p.status === 'holed' || p.status === 'failed') continue;
       const b = p.ball;
+      // sem tacadas e com a bola parada: acabou. Antes só estourava se a bola assentasse depois da última tacada; se ela
+      // voltasse ao ponto da tacada (fora do campo, água) ficava "pronta" sem poder tacar e travava o buraco
+      if (p.status === 'aim' && !b.moving && p.strokes >= this.limit) {
+        this.fail(p);
+        continue;
+      }
       golfStep(this.level, b, this.t);
       live.push(p);
       if (p.status === 'aim' && b.moving) p.status = 'roll'; // empurrada por outra bola
@@ -186,10 +197,24 @@ export class GolfHoleSim {
         b.outOfBounds = false;
         b.inWater = false;
         p.inWaterFor = 0;
+        p.rollingFor = 0;
+        if (p.strokes >= this.limit) {
+          this.events.push({ type: 'reset', id: p.id });
+          this.fail(p);
+          continue;
+        }
         p.status = 'aim';
         this.events.push({ type: 'reset', id: p.id });
         continue;
       }
+      // a bola que não assenta (balançando numa peça móvel, quicando para sempre) é parada à força depois de um tempo
+      if (p.status === 'roll') {
+        p.rollingFor += dt;
+        if (p.rollingFor > GOLF_ROLL_MAX_S && b.moving) {
+          b.moving = false;
+          b.vel = [0, 0, 0];
+        }
+      } else p.rollingFor = 0;
       if (p.status === 'roll' && !b.moving) {
         p.stoppedFor += dt;
         if (p.stoppedFor > 0.15) {
