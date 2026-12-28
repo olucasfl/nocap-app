@@ -1,0 +1,210 @@
+import { useEffect, useRef } from 'react';
+import {
+  HA_DT, HaPredictor, HaWorld, haCameraPose, haInit, haLoadArena,
+  type HaInput, type HaPlayerState, type HaPropState,
+} from '@nocap/games/heroarena';
+import { currentRtt, sendRoomQuiet, subscribeRoom } from '@/lib/rooms';
+import { HeroScene } from './HeroScene';
+
+/** Quadro do servidor (`has`): ver `HaFrameMsg` na sala. */
+interface Frame { t: number; ack: number; p: number[][]; r: number[][]; at: number }
+
+/** Os outros heróis e as coisas são desenhados este tanto de tempo no passado, para sempre haver dois quadros para misturar. */
+const INTERP_MS = 100;
+/** Erro de previsão (m) acima do qual o herói salta para onde o servidor mandou em vez de deslizar. */
+const SNAP_ERR = 1.5;
+
+const stateOf = (row: number[]): HaPlayerState => ({
+  x: row[1]!, y: row[2]!, z: row[3]!, vx: row[4]!, vy: row[5]!, vz: row[6]!, yaw: row[7]!, grounded: row[8] === 1,
+});
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const lerpAngle = (a: number, b: number, k: number) => {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * k;
+};
+
+/** Acha os dois quadros em volta de `at` e o ponto entre eles (0 a 1). Fora do intervalo usa a ponta, sem extrapolar. */
+function bracket(frames: Frame[], at: number): { a: Frame; b: Frame; k: number } | null {
+  if (frames.length === 0) return null;
+  if (at <= frames[0]!.at) return { a: frames[0]!, b: frames[0]!, k: 0 };
+  for (let i = frames.length - 1; i > 0; i--) {
+    const a = frames[i - 1]!;
+    const b = frames[i]!;
+    if (a.at <= at && at <= b.at) return { a, b, k: (at - a.at) / Math.max(1, b.at - a.at) };
+  }
+  const last = frames[frames.length - 1]!;
+  return { a: last, b: last, k: 0 };
+}
+
+/**
+ * A partida online da Arena de Heróis (spec 093, fase 1). Roda o MESMO `movePlayer` do servidor para o meu herói
+ * (previsão, sem esperar a rede), confere a cada quadro (`reconcile`) e mostra os outros 100 ms no passado, misturando
+ * dois quadros. O erro de previsão não vira salto: vira um deslocamento que some em ~0,2 s.
+ */
+export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
+  const cv = useRef<HTMLCanvasElement>(null);
+  const hud = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const canvas = cv.current;
+    if (!canvas) return undefined;
+    let dead = false;
+    let raf = 0;
+    const cleanup: Array<() => void> = [];
+
+    void haInit().then(() => {
+      if (dead) return;
+      const world = new HaWorld({ direct: true });
+      haLoadArena(world, false);
+      const scene = new HeroScene(canvas);
+      let predictor: HaPredictor | null = null;
+      const frames: Frame[] = [];
+      let off = { x: 0, y: 0, z: 0 };
+      let lastErr = 0;
+      let worstErr = 0;
+      let yaw = 0;
+      let pitch = 0.25;
+
+      const unsub = subscribeRoom('has', (m) => {
+        const f = { ...(m as Omit<Frame, 'at'>), at: performance.now() };
+        frames.push(f);
+        if (frames.length > 30) frames.shift();
+        const row = f.p.find((p) => p[0] === mySlot);
+        if (!row) return;
+        if (!predictor) {
+          world.addPlayer(mySlot, { x: row[1]!, y: row[2]!, z: row[3]! }, row[7]);
+          world.setPlayerState(mySlot, stateOf(row));
+          predictor = new HaPredictor(world, mySlot);
+          yaw = row[7]!;
+          return;
+        }
+        const before = world.playerState(mySlot)!;
+        lastErr = predictor.reconcile(stateOf(row), f.ack);
+        worstErr = Math.max(worstErr * 0.98, lastErr);
+        const after = world.playerState(mySlot)!;
+        if (lastErr > SNAP_ERR) off = { x: 0, y: 0, z: 0 };
+        else off = { x: off.x + before.x - after.x, y: off.y + before.y - after.y, z: off.z + before.z - after.z };
+      });
+
+      const keys = new Set<string>();
+      let seq = 0;
+      let jumpQueued = false;
+      const down = (e: KeyboardEvent) => {
+        keys.add(e.code);
+        if (e.code === 'Space') { jumpQueued = true; e.preventDefault(); }
+      };
+      const up = (e: KeyboardEvent) => keys.delete(e.code);
+      const move = (e: MouseEvent) => {
+        if (document.pointerLockElement !== canvas) return;
+        yaw -= e.movementX * 0.0025;
+        pitch = Math.min(Math.max(pitch - e.movementY * 0.0025, -1.1), 1.2);
+      };
+      const lock = () => void canvas.requestPointerLock();
+      addEventListener('keydown', down);
+      addEventListener('keyup', up);
+      addEventListener('mousemove', move);
+      canvas.addEventListener('click', lock);
+      const onResize = () => scene.resize(canvas.clientWidth, canvas.clientHeight);
+      addEventListener('resize', onResize);
+      onResize();
+      cleanup.push(() => {
+        unsub();
+        removeEventListener('keydown', down);
+        removeEventListener('keyup', up);
+        removeEventListener('mousemove', move);
+        canvas.removeEventListener('click', lock);
+        removeEventListener('resize', onResize);
+        scene.dispose();
+        world.free();
+      });
+
+      let last = performance.now();
+      let acc = 0;
+      let hudAt = 0;
+      const frame = (now: number) => {
+        raf = requestAnimationFrame(frame);
+        const dt = (now - last) / 1000;
+        acc = Math.min(acc + dt, 0.1);
+        last = now;
+        while (acc >= HA_DT) {
+          acc -= HA_DT;
+          if (!predictor) continue;
+          const input: HaInput = {
+            seq: ++seq,
+            mx: (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0),
+            mz: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
+            yaw,
+            jump: jumpQueued || keys.has('Space'),
+          };
+          jumpQueued = false;
+          predictor.predict(input);
+          sendRoomQuiet('hain', [input.seq, input.mx, input.mz, input.yaw, input.jump ? 1 : 0]);
+        }
+        const decay = Math.exp(-dt * 12);
+        off = { x: off.x * decay, y: off.y * decay, z: off.z * decay };
+
+        const me = predictor ? world.playerState(mySlot) : null;
+        const seen = new Set<number>();
+        if (me) {
+          scene.setHeroAt(mySlot, { x: me.x + off.x, y: me.y + off.y, z: me.z + off.z, yaw });
+          seen.add(mySlot);
+        }
+        const br = bracket(frames, now - INTERP_MS);
+        if (br) {
+          for (const rb of br.b.p) {
+            const slot = rb[0]!;
+            if (slot === mySlot) continue;
+            const ra = br.a.p.find((p) => p[0] === slot) ?? rb;
+            scene.setHeroAt(slot, {
+              x: lerp(ra[1]!, rb[1]!, br.k), y: lerp(ra[2]!, rb[2]!, br.k), z: lerp(ra[3]!, rb[3]!, br.k),
+              yaw: lerpAngle(ra[7]!, rb[7]!, br.k),
+            });
+            seen.add(slot);
+          }
+          const props: HaPropState[] = br.b.r.map((q) => {
+            const p = br.a.r.find((x) => x[0] === q[0]) ?? q;
+            // mistura simples dos quaternions (normalizada): bastam 33 ms entre quadros
+            let qx = lerp(p[4]!, q[4]!, br.k), qy = lerp(p[5]!, q[5]!, br.k), qz = lerp(p[6]!, q[6]!, br.k), qw = lerp(p[7]!, q[7]!, br.k);
+            const n = Math.hypot(qx, qy, qz, qw) || 1;
+            qx /= n; qy /= n; qz /= n; qw /= n;
+            return { id: q[0]!, x: lerp(p[1]!, q[1]!, br.k), y: lerp(p[2]!, q[2]!, br.k), z: lerp(p[3]!, q[3]!, br.k), qx, qy, qz, qw };
+          });
+          scene.setProps(props);
+        }
+        scene.keepHeroes(seen);
+        if (me) scene.render(haCameraPose(world, { x: me.x + off.x, y: me.y + off.y, z: me.z + off.z }, yaw, pitch, mySlot));
+        if (hud.current && now - hudAt > 250) {
+          hudAt = now;
+          hud.current.textContent =
+            `ping ${Math.round(currentRtt())} ms · erro de previsão ${(lastErr * 100).toFixed(1)} cm (pior ${(worstErr * 100).toFixed(0)}) · ` +
+            `pendentes ${predictor?.pendingCount ?? 0}`;
+        }
+      };
+      raf = requestAnimationFrame(frame);
+    });
+
+    return () => {
+      dead = true;
+      cancelAnimationFrame(raf);
+      cleanup.forEach((fn) => fn());
+    };
+  }, [mySlot]);
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: '#9fc4e8' }}>
+      <canvas ref={cv} style={{ width: '100%', height: '100%', display: 'block' }} />
+      <div
+        style={{
+          position: 'absolute', left: 12, top: 12, padding: '8px 12px', background: '#111', color: '#fff',
+          font: '600 13px/1.4 system-ui, sans-serif', border: '2px solid #fff',
+        }}
+      >
+        <div>ARENA DE HERÓIS (teste online)</div>
+        <div>W A S D andar · Espaço pular · clique para capturar o mouse</div>
+        <div ref={hud} />
+      </div>
+    </div>
+  );
+}

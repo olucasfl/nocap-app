@@ -67,7 +67,7 @@ function Header({ round }: { round?: string }) {
 
 /** A página de cada jogo (o Intruso é jogado a partir da Mesmíssima). */
 const GAME_PAGE: Record<
-  Exclude<RoomGame, 'desmorona' | 'foxgp' | 'golf' | 'bola' | 'pingpong' | 'foxshot' | 'foxcap'>,
+  Exclude<RoomGame, 'desmorona' | 'foxgp' | 'golf' | 'bola' | 'pingpong' | 'foxshot' | 'heroarena' | 'foxcap'>,
   '/cor' | '/tempo' | '/eco' | '/atravessa'
 > = {
   color: '/cor',
@@ -84,6 +84,7 @@ const GAME_NAME: Record<RoomGame, string> = {
   bola: 'Fut Fox',
   pingpong: 'Ping Fox!',
   foxshot: 'Counter Fox',
+  heroarena: 'Arena de Heróis',
   foxcap: 'Sala',
   color: 'Mesmíssima',
   time: 'Já Deu?',
@@ -93,6 +94,8 @@ const GAME_NAME: Record<RoomGame, string> = {
 };
 
 const ENTRY_LEAD: Record<RoomGame, string> = {
+  heroarena:
+    'Arena de Heróis com os amigos: luta de super-heróis em terceira pessoa, até 8 pessoas na sala. Em teste: abre em /fox-cap/heroi-sala.',
   foxshot:
     'Counter Fox com os amigos: mata-mata no mapa Duna, de 2 a 10 minutos, abate vale 10 pontos e assistência 5. Até 10 jogadores na sala, com bots para completar.',
   foxcap:
@@ -253,6 +256,8 @@ function RoomPageInner({ code, game = 'color' }: { code?: string; game?: RoomGam
     // o Impostor volta para a casa do Social Table Games (só sai do jogo quem clica em "Sair" lá)
     else if (lastGame === 'impostor') void navigate({ to: '/mesa' });
     else if (lastGame === 'foxcap') void navigate({ to: '/' });
+    // a Arena de Heróis está em teste: volta para a página de sala dela
+    else if (lastGame === 'heroarena') void navigate({ to: '/fox-cap/heroi-sala' });
     else void navigate({ to: GAME_PAGE[lastGame], search: { aba: 'friends' } });
   }, [snapshot, lastGame, message, status, navigate]);
   // Dentro da sala o endereço é sempre o link dela (/sala/ABCD), para copiar do navegador e mandar.

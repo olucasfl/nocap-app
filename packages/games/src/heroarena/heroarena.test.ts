@@ -141,9 +141,9 @@ describe('câmera em terceira pessoa', () => {
 });
 
 describe('rede: servidor autoritativo e previsão', () => {
-  const setup = () => {
+  const setup = (props = true) => {
     const server = new HaNetSim(new HaWorld());
-    haLoadArena(server.world, true);
+    haLoadArena(server.world, props);
     const spawn = { x: 0, y: 0.1, z: 20 };
     server.join(1, spawn);
     const cw = new HaWorld({ direct: true });
@@ -188,6 +188,61 @@ describe('rede: servidor autoritativo e previsão', () => {
     const theirs = server.world.playerState(1)!;
     expect(Math.hypot(mine.x - theirs.x, mine.z - theirs.z)).toBeLessThan(HA_BODY.run * (LAG + 2) * HA_DT);
     expect(worst).toBeLessThan(0.3);
+  });
+
+  it('rede com atraso irregular (entradas chegam em rajada) não faz o herói andar um passo a mais', () => {
+    // sem coisas dinâmicas: aqui se isola o efeito do atraso (as coisas têm o teste delas, logo abaixo)
+    const { server, pred } = setup(false);
+    // chegadas: a cada 7 ticks uma rajada com as 7 entradas, no meio os ticks do servidor ficam sem entrada
+    const wire: HaInput[] = [];
+    let worst = 0;
+    for (let n = 1; n <= 420; n++) {
+      const i: HaInput = { seq: n, mx: 0, mz: 1, yaw: 0.3, jump: false };
+      pred.predict(i);
+      wire.push(i);
+      if (n % 7 === 0) while (wire.length) server.pushInput(1, wire.shift()!);
+      server.tick();
+      // confere a cada tick (como o navegador, a cada quadro); a largada (o servidor ainda sem entradas) fica de fora
+      const f = server.frame();
+      const e = pred.reconcile(f.snap.players[0]!, f.acks[1]!);
+      if (n > 40) worst = Math.max(worst, e);
+    }
+    // antes da correção cada rajada deixava ~12 cm de erro por tick repetido; agora só a diferença entre repetir e o real
+    expect(worst).toBeLessThan(0.03);
+  });
+
+  it('depois de uma pausa de rede, a rajada atrasada é recuperada sem teletransporte', () => {
+    const { server, pred } = setup(false);
+    const wire: HaInput[] = [];
+    let worst = 0;
+    for (let n = 1; n <= 300; n++) {
+      const i: HaInput = { seq: n, mx: 0, mz: 1, yaw: 0.2, jump: false };
+      pred.predict(i);
+      wire.push(i);
+      // pausa: de 100 a 114 nada chega (15 ticks = 250 ms); no 115 chega tudo de uma vez
+      if (n < 100 || n >= 115) while (wire.length) server.pushInput(1, wire.shift()!);
+      server.tick();
+      const f = server.frame();
+      const e = pred.reconcile(f.snap.players[0]!, f.acks[1]!);
+      if (n > 150) worst = Math.max(worst, e);
+    }
+    // 250 ms parado vira entradas pendentes, não perdidas: o servidor alcança o aparelho
+    expect(worst).toBeLessThan(0.05);
+    // a fila que sobra é atraso (alguns ticks a mais), não movimento perdido: o erro acima é o que importa
+    expect(pred.pendingCount).toBeLessThan(10);
+  });
+
+  it('mandar entradas demais não dá velocidade: o crédito só devolve tempo que o servidor realmente parou', () => {
+    const { server } = setup(false);
+    for (let n = 1; n <= 600; n++) server.pushInput(1, { seq: n, mx: 0, mz: 1, yaw: 0, jump: false });
+    const z0 = server.world.playerState(1)!.z;
+    for (let k = 0; k < 120; k++) {
+      server.tick();
+      // enquanto a fila repõe, o atacante continua a mandar mais
+      for (let n = 0; n < 5; n++) server.pushInput(1, { seq: 1000 + k * 5 + n, mx: 0, mz: 1, yaw: 0, jump: false });
+    }
+    // 120 ticks = 2 s: no máximo 2 s de corrida (14,4 m) mais a aceleração, nunca o dobro
+    expect(z0 - server.world.playerState(1)!.z).toBeLessThan(HA_BODY.run * 2 + 0.5);
   });
 
   it('entrada repetida ou antiga é recusada; fila tem limite', () => {

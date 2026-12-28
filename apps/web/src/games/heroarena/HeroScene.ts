@@ -5,6 +5,8 @@ import {
   type HaCameraPose, type HaPlayerState, type HaPropState,
 } from '@nocap/games/heroarena';
 
+const HERO_COLORS = [0x2f5bff, 0xd0342c, 0x2fa84f, 0xff7d26, 0x9d6bff, 0xffd23f, 0x20b2aa, 0xe0559a];
+
 /**
  * Cena da arena de heróis (spec 093, fase 0). Só desenha: lê o estado do mundo (o mesmo que o servidor usa) e o copia
  * para malhas. O herói é uma cápsula provisória; o modelo animado entra quando o pipeline de .glb estiver pronto.
@@ -13,7 +15,7 @@ export class HeroScene {
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(65, 1, 0.1, 400);
-  private readonly hero = new THREE.Group();
+  private readonly heroes = new Map<number, THREE.Group>();
   private readonly props = new Map<number, THREE.Mesh>();
 
   constructor(canvas: HTMLCanvasElement) {
@@ -58,19 +60,6 @@ export class HeroScene {
       this.props.set(1000 + i, m);
       this.scene.add(m);
     });
-
-    const body = new THREE.Mesh(
-      new THREE.CapsuleGeometry(HA_BODY.radius, HA_BODY.halfHeight * 2, 8, 16),
-      new THREE.MeshStandardMaterial({ color: 0x2f5bff, roughness: 0.4, metalness: 0.3 }),
-    );
-    body.position.y = HA_CENTER_Y;
-    body.castShadow = true;
-    // O "nariz" mostra para onde o herói olha (-Z local).
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.35, 12), new THREE.MeshStandardMaterial({ color: 0xffd23f }));
-    nose.rotation.x = -Math.PI / 2;
-    nose.position.set(0, HA_CENTER_Y + 0.35, -HA_BODY.radius - 0.1);
-    this.hero.add(body, nose);
-    this.scene.add(this.hero);
   }
 
   resize(w: number, h: number): void {
@@ -79,9 +68,48 @@ export class HeroScene {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Um herói provisório (cápsula com um "nariz" que mostra para onde olha); a cor muda por vaga. */
+  private makeHero(slot: number): THREE.Group {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.CapsuleGeometry(HA_BODY.radius, HA_BODY.halfHeight * 2, 8, 16),
+      new THREE.MeshStandardMaterial({ color: HERO_COLORS[slot % HERO_COLORS.length], roughness: 0.4, metalness: 0.3 }),
+    );
+    body.position.y = HA_CENTER_Y;
+    body.castShadow = true;
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.35, 12), new THREE.MeshStandardMaterial({ color: 0xffd23f }));
+    nose.rotation.x = -Math.PI / 2;
+    nose.position.set(0, HA_CENTER_Y + 0.35, -HA_BODY.radius - 0.1);
+    g.add(body, nose);
+    this.scene.add(g);
+    this.heroes.set(slot, g);
+    return g;
+  }
+
+  /** Põe (ou cria) o herói da vaga `slot`. */
+  setHeroAt(slot: number, s: Pick<HaPlayerState, 'x' | 'y' | 'z' | 'yaw'>): void {
+    const g = this.heroes.get(slot) ?? this.makeHero(slot);
+    g.position.set(s.x, s.y, s.z);
+    g.rotation.y = s.yaw;
+  }
+
+  /** Tira da cena quem saiu da sala. */
+  keepHeroes(slots: Set<number>): void {
+    for (const [slot, g] of this.heroes) {
+      if (slots.has(slot)) continue;
+      this.scene.remove(g);
+      g.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        (m.material as THREE.Material | undefined)?.dispose();
+      });
+      this.heroes.delete(slot);
+    }
+  }
+
+  /** Modo de uma pessoa só (a página offline). */
   setHero(s: HaPlayerState): void {
-    this.hero.position.set(s.x, s.y, s.z);
-    this.hero.rotation.y = s.yaw;
+    this.setHeroAt(0, s);
   }
 
   setProps(list: HaPropState[]): void {

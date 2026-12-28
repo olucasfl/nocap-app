@@ -1,0 +1,115 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { RoomError } from './color-room.engine';
+import { HEROARENA_COUNTDOWN_MS, HeroArenaRoomEngine, haParseInput, heroArenaReady } from './heroarena-room.engine';
+
+const T0 = 1_000_000;
+
+beforeAll(async () => {
+  await heroArenaReady();
+});
+
+function started(names = ['ana', 'bia']) {
+  let t = T0;
+  const clock = { advance: (ms: number) => (t += ms), get now() { return t; } };
+  const room = new HeroArenaRoomEngine({ code: 'ABCD', now: () => t, newSeed: () => 'seed-ha' });
+  for (const n of names) room.join(n, n);
+  for (const n of names.slice(1)) room.setReady(n, true);
+  room.start(names[0]!);
+  return { room, clock };
+}
+const toPlay = (room: HeroArenaRoomEngine, clock: { advance: (ms: number) => number }) => {
+  clock.advance(HEROARENA_COUNTDOWN_MS + 5);
+  room.tick();
+};
+describe('haParseInput', () => {
+  it('aceita o formato certo e recusa lixo', () => {
+    expect(haParseInput([5, 1, 0, 0.5, 1])).toEqual({ seq: 5, mx: 1, mz: 0, yaw: 0.5, jump: true });
+    expect(haParseInput([0, 1, 0, 0, 0])).toBeNull();
+    expect(haParseInput([1.5, 1, 0, 0, 0])).toBeNull();
+    expect(haParseInput([1, 'x', 0, 0, 0])).toBeNull();
+    expect(haParseInput([1, NaN, 0, 0, 0])).toBeNull();
+    expect(haParseInput([1, 1, 0])).toBeNull();
+    expect(haParseInput(null)).toBeNull();
+  });
+});
+
+describe('sala da Arena de Heróis', () => {
+  it('só o líder começa; a contagem leva ao jogo e os heróis nascem separados', () => {
+    const { room, clock } = started();
+    expect(room.currentPhase).toBe('show');
+    expect(room.running).toBe(false);
+    toPlay(room, clock);
+    expect(room.currentPhase).toBe('play');
+    expect(room.running).toBe(true);
+    const a = room.frameFor('ana')!;
+    expect(a.p).toHaveLength(2);
+    expect(a.p[0]![1]).not.toBe(a.p[1]![1]);
+  });
+
+  it('recusa quem não é o líder', () => {
+    let t = T0;
+    const room = new HeroArenaRoomEngine({ code: 'ABCD', now: () => t, newSeed: () => 's' });
+    room.join('ana', 'ana');
+    room.join('bia', 'bia');
+    room.setReady('bia', true);
+    expect(() => room.start('bia')).toThrow(RoomError);
+    t += 1;
+  });
+
+  it('a entrada de uma pessoa move só o herói dela e volta no ack', () => {
+    const { room, clock } = started();
+    toPlay(room, clock);
+    const before = room.frameFor('ana')!;
+    const anaStart = before.p.find((p) => p[0] === 1)!;
+    const biaStart = before.p.find((p) => p[0] === 2)!;
+    for (let n = 1; n <= 30; n++) {
+      room.receive('ana', [n, 0, 1, 0, 0]);
+      clock.advance(1000 / 60 + 0.5);
+      room.tick();
+    }
+    const after = room.frameFor('ana')!;
+    const anaNow = after.p.find((p) => p[0] === 1)!;
+    const biaNow = after.p.find((p) => p[0] === 2)!;
+    expect(after.ack).toBeGreaterThan(20);
+    expect(room.frameFor('bia')!.ack).toBe(0);
+    expect(Math.hypot(anaNow[1]! - anaStart[1]!, anaNow[3]! - anaStart[3]!)).toBeGreaterThan(1);
+    expect(biaNow[1]).toBeCloseTo(biaStart[1]!, 1);
+  });
+
+  it('pacote com muitas entradas é cortado e entrada ruim não derruba a sala', () => {
+    const { room, clock } = started();
+    toPlay(room, clock);
+    const lote = Array.from({ length: 200 }, (_, i) => [i + 1, 0, 1, 0, 0]);
+    expect(() => room.receive('ana', lote)).not.toThrow();
+    expect(() => room.receive('ana', 'lixo')).not.toThrow();
+    expect(() => room.receive('ana', { seq: 1 })).not.toThrow();
+    clock.advance(20);
+    room.tick();
+    expect(room.frameFor('ana')!.ack).toBeLessThanOrEqual(8);
+  });
+
+  it('quem sai some do quadro; o líder encerra e a sala solta o mundo', () => {
+    const { room, clock } = started();
+    toPlay(room, clock);
+    room.leave('bia');
+    expect(room.frameFor('ana')!.p).toHaveLength(1);
+    room.endMatch('ana');
+    expect(room.currentPhase).toBe('final');
+    expect(room.running).toBe(false);
+    expect(room.frameFor('ana')).toBeNull();
+  });
+
+  it('o quadro cabe folgado: 8 heróis e 5 coisas em poucos KB', () => {
+    const names = Array.from({ length: 8 }, (_, i) => `p${i}`);
+    const { room, clock } = started(names);
+    toPlay(room, clock);
+    for (let n = 1; n <= 30; n++) {
+      for (const id of names) room.receive(id, [n, 1, 1, 0, 0]);
+      clock.advance(1000 / 60 + 0.5);
+      room.tick();
+    }
+    const bytes = JSON.stringify(room.frameFor('p0')).length;
+    console.log(`heroarena: quadro de ${bytes} bytes (8 heróis, 5 coisas)`);
+    expect(bytes).toBeLessThan(2500);
+  });
+});

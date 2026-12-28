@@ -46,6 +46,7 @@ export const MIN_PLAYERS: Record<RoomGame, number> = {
   bola: 1,
   pingpong: 2,
   foxshot: 1,
+  heroarena: 1,
   foxcap: 1,
 };
 
@@ -57,6 +58,7 @@ export const GAME_NAME: Record<RoomGame, string> = {
   bola: 'Fut Fox',
   pingpong: 'Ping Fox!',
   foxshot: 'Counter Fox',
+  heroarena: 'Arena de Heróis',
   foxcap: 'Sala',
   color: 'Mesmíssima',
   time: 'Já Deu?',
@@ -77,6 +79,7 @@ export const GAME_OF: Record<RoomGame, string> = {
   bola: 'do Fut Fox',
   pingpong: 'do Ping Fox!',
   foxshot: 'do Counter Fox',
+  heroarena: 'da Arena de Heróis',
   foxcap: 'da Sala',
 };
 
@@ -96,6 +99,13 @@ export const MODES: Record<RoomGame, { id: string; label: string; note: string }
       id: 'classico',
       label: 'Tacadas',
       note: 'Todo mundo joga o mesmo buraco ao mesmo tempo e as bolas se empurram. Quem encaçapa espera os outros; passou do tempo ou de 16 tacadas, conta 18. Vence quem somar menos tacadas. Sem ranking.',
+    },
+  ],
+  heroarena: [
+    {
+      id: 'livre',
+      label: 'Livre',
+      note: 'Sessão livre na arena de teste: andar, pular e empurrar caixas com os amigos. Sem ranking.',
     },
   ],
   foxshot: [

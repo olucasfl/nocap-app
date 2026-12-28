@@ -18,12 +18,14 @@ import {
   GolfRoom,
   PingRoom,
   FoxShotRoom,
+  HeroArenaRoom,
   ColorRoom,
   EcoRoom,
   ImpostorRoom,
   TimeRoom,
   roomDeps,
 } from './rooms/color.room';
+import { heroArenaReady } from './rooms/heroarena-room.engine';
 import { PresenceService } from './friends/presence.service';
 import { InvitesService } from './rooms/invites.service';
 import { RoomsRepository } from './rooms/rooms.repository';
@@ -51,6 +53,8 @@ async function bootstrap() {
   roomDeps.repo = app.get(RoomsRepository);
   roomDeps.invites = app.get(InvitesService);
   roomDeps.presence = app.get(PresenceService, { strict: false });
+  // o Rapier é WebAssembly: precisa estar pronto antes da primeira sala da Arena de Heróis
+  await heroArenaReady();
   const rooms = new Server({
     // Celular em segundo plano ou rede fraca demoram a responder: 5 s entre toques e 4 falhas (~25 s) antes de derrubar.
     transport: new WebSocketTransport({
@@ -69,6 +73,7 @@ async function bootstrap() {
   rooms.define('golf', GolfRoom);
   rooms.define('pingpong', PingRoom);
   rooms.define('foxshot', FoxShotRoom);
+  rooms.define('heroarena', HeroArenaRoom);
   rooms.define('bola', BolaRoom);
   rooms.define('foxcap', FoxRoom);
   const port = Number(process.env.PORT ?? 3333);

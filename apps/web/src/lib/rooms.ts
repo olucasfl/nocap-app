@@ -23,6 +23,7 @@ export type RoomGame =
   | 'bola'
   | 'pingpong'
   | 'foxshot'
+  | 'heroarena'
   | 'foxcap';
 export type Phase =
   | 'lobby'
@@ -295,6 +296,13 @@ export interface BolaRoomState {
 }
 
 /** Counter Fox em sala (spec 057): regras, quem joga e a tabela de pontos (o quadro rápido vem por `fss`). */
+/** Arena de Heróis (spec 093): quem é cada vaga numérica do mundo da sala. O quadro `has` chega por `subscribeRoom`. */
+export interface HeroArenaRoomState {
+  startAt: number | null;
+  roster: { slot: number; id: string; name: string }[];
+  hz: number;
+}
+
 export interface FoxShotRoomState {
   minutes: number;
   bots: number;
@@ -364,6 +372,7 @@ export interface RoomSnapshot {
   bola?: BolaRoomState;
   pingpong?: PingRoomState;
   foxshot?: FoxShotRoomState;
+  heroarena?: HeroArenaRoomState;
 }
 
 /** Estado do Impostor em sala (spec 088), por pessoa: o papel de cada um só chega a ele mesmo. */
@@ -481,6 +490,7 @@ type LiveType =
   | 'prej'
   | 'ppads'
   | 'fss'
+  | 'has'
   | 'grin'
   | 'grsnap'
   | 'grev';
@@ -499,6 +509,7 @@ const live: Record<LiveType, Set<(m: unknown) => void>> = {
   prej: new Set(),
   ppads: new Set(),
   fss: new Set(),
+  has: new Set(),
   grin: new Set(),
   grsnap: new Set(),
   grev: new Set(),
@@ -676,6 +687,7 @@ function attach(r: Room) {
     'prej',
     'ppads',
     'fss',
+    'has',
     'grin',
     'grsnap',
     'grev',

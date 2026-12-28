@@ -14,6 +14,7 @@ import { FoxGpRoomEngine } from './foxgp-room.engine';
 import { GolfRoomEngine } from './golf-room.engine';
 import { PingRoomEngine } from './ping-room.engine';
 import { FOXSHOT_ROOM_MAX, FoxShotRoomEngine } from './foxshot-room.engine';
+import { HEROARENA_ROOM_MAX, HeroArenaRoomEngine } from './heroarena-room.engine';
 import {
   ATR_ROOM_MAX_PLAYERS,
   BOL_ROOM_MAX,
@@ -586,6 +587,7 @@ export class ColorRoom extends Room {
           game === 'bola' ||
           game === 'pingpong' ||
           game === 'foxshot' ||
+          game === 'heroarena' ||
           game === 'foxcap'
             ? 'color'
             : game,
@@ -1143,6 +1145,53 @@ export class FoxShotRoom extends ColorRoom {
       if (!id) continue;
       const fr = engine.frameFor(id);
       if (fr) client.send('fss', { ...fr, e: ev });
+    }
+  }
+}
+
+const haSentAt = new WeakMap<object, number>();
+
+/**
+ * Sala da Arena de Heróis (spec 093, fase 1). Entrada em `hain` (um pacote por tick, até 8 entradas), quadro em `has` a
+ * ~30 Hz com o ack do próprio aparelho. O servidor manda; o aparelho prevê só o próprio herói.
+ */
+export class HeroArenaRoom extends ColorRoom {
+  override maxClients = HEROARENA_ROOM_MAX;
+  protected override tickMs = 16;
+
+  protected override makeEngine(opts: ConstructorParameters<typeof ColorRoomEngine>[0]) {
+    return new HeroArenaRoomEngine(opts);
+  }
+
+  protected override registerGameMessages() {
+    const engine = () => this.engine as HeroArenaRoomEngine;
+    this.onMessage('hain', (c, m) => {
+      const id = (c.userData as AuthData | undefined)?.id;
+      if (id) engine().receive(id, m);
+    });
+    this.onMessage('haend', (c) => {
+      const id = (c.userData as AuthData | undefined)?.id;
+      if (!id) return;
+      try {
+        engine().endMatch(id);
+        this.publish();
+      } catch (e) {
+        this.fail(c, e instanceof RoomError ? e : 'Não deu para encerrar');
+      }
+    });
+  }
+
+  protected override afterTick() {
+    const engine = this.engine as HeroArenaRoomEngine;
+    if (!engine.running) return;
+    const now = Date.now();
+    if (now - (haSentAt.get(this) ?? 0) < 33) return;
+    haSentAt.set(this, now);
+    for (const client of this.clients) {
+      const id = (client.userData as AuthData | undefined)?.id;
+      if (!id) continue;
+      const fr = engine.frameFor(id);
+      if (fr) client.send('has', fr);
     }
   }
 }

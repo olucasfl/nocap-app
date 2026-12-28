@@ -188,24 +188,33 @@ export class HaWorld {
     if (s.grounded) s.vy = input.jump ? HA_BODY.jump : 0;
     s.vy = Math.max(s.vy - HA_BODY.gravity * HA_DT, -HA_BODY.maxFall);
 
-    const want = { x: s.vx * HA_DT, y: s.vy * HA_DT, z: s.vz * HA_DT };
+    // No chão não empurra para baixo: o encaixe no chão do controlador já cola o herói, e a gravidade de um tick contra o
+    // chão deixava o pé a ~2 cm do piso, num ponto em que um milímetro de diferença travava o passo inteiro.
+    const stuck = s.grounded && !input.jump;
+    const want = { x: s.vx * HA_DT, y: stuck ? 0 : s.vy * HA_DT, z: s.vz * HA_DT };
     this.ctl.computeColliderMovement(p.collider, want);
     const m = this.ctl.computedMovement();
 
     // Bateu: a velocidade que sobrou é a que o controlador deixou andar, senão o herói "acumula" contra a parede.
-    if (Math.abs(m.x - want.x) > 1e-4) s.vx = m.x / HA_DT;
-    if (Math.abs(m.z - want.z) > 1e-4) s.vz = m.z / HA_DT;
+    // Só conta como parede se perdeu uma parte relevante do passo: o encaixe no chão mexe milímetros em x/z, e tratar isso
+    // como batida zerava a velocidade em campo aberto (e fazia o servidor e a previsão divergirem por 1 mm de arredondamento).
+    const wantLen = Math.hypot(want.x, want.z);
+    if (wantLen > 1e-6 && Math.hypot(m.x, m.z) < wantLen * 0.9) {
+      s.vx = m.x / HA_DT;
+      s.vz = m.z / HA_DT;
+    }
     s.grounded = this.ctl.computedGrounded() && s.vy <= 0;
     if (s.grounded) s.vy = 0;
     else if (want.y > 0 && m.y < want.y - 1e-4) s.vy = 0; // bateu a cabeça
 
     s.x += m.x; s.y += m.y; s.z += m.z;
+    // Teletransporta o corpo já agora (e não só no próximo `step`): assim uma segunda entrada no mesmo tick (recuperar
+    // o tempo de uma pausa de rede) parte da posição certa do colisor. O controlador devolve o impulso nas coisas.
     const next = { x: s.x, y: s.y + HA_CENTER_Y, z: s.z };
     p.body.setNextKinematicTranslation(next);
-    if (this.direct) {
-      p.body.setTranslation(next, true);
-      this.sync();
-    }
+    p.body.setTranslation(next, true);
+    if (this.direct) this.sync();
+    else this.world.propagateModifiedBodyPositionsToColliders();
   }
 
   /** Avança a física (coisas dinâmicas e os heróis já movidos). Só o servidor. */
