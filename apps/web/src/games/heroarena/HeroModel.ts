@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { HA_ACT, HA_BODY, HA_COMBAT } from '@nocap/games/heroarena';
+import { HA_ACT, HA_BODY, HA_CAST_ANIM, HA_COMBAT } from '@nocap/games/heroarena';
 import type { RigIn } from './HeroRig';
 import { dressHero, heroKindOf, heroSuitColor, type Gear } from './HeroGear';
 
@@ -17,6 +17,7 @@ const CLIP = {
   idle: ['Idle_Loop'], walk: ['Walk_Loop'], run: ['Jog_Fwd_Loop'], jump: ['Jump_Loop'],
   punch: ['Punch_Jab', 'Punch_Cross', 'Melee_Hook', 'Melee_Uppercut'], hurt: ['Hit_Chest', 'Hit_Shoulder_L', 'Hit_Shoulder_R', 'Hit_Head'],
   dead: ['Death01', 'Death02'],
+  cast: ['Spell_Simple_Shoot'],
 } as const;
 type Role = keyof typeof CLIP;
 
@@ -101,7 +102,7 @@ export class HeroModel {
         const clip = asset.clips.find((c) => c.name === name);
         if (!clip) continue;
         const a = this.mixer.clipAction(clip);
-        if (role === 'punch' || role === 'jump' || role === 'dead' || role === 'hurt') {
+        if (role === 'punch' || role === 'jump' || role === 'dead' || role === 'hurt' || role === 'cast') {
           a.setLoop(THREE.LoopOnce, 1);
           a.clampWhenFinished = true;
         }
@@ -152,6 +153,7 @@ export class HeroModel {
     let speed = 1;
     if (dead) role = 'dead';
     else if (i.act === HA_ACT.punch) role = 'punch';
+    else if (i.act === HA_ACT.cast) role = 'cast';
     else if (i.act === HA_ACT.hurt) role = 'hurt';
     else if (!i.grounded) role = 'jump';
     else if (i.speed > HA_BODY.run * 0.55) { role = 'run'; speed = Math.max(0.7, i.speed / HA_BODY.run); }
@@ -159,15 +161,15 @@ export class HeroModel {
     else role = 'idle';
 
     if (i.act !== this.lastAct || (role !== this.roleNow && (role === 'jump' || role === 'idle' || role === 'walk' || role === 'run'))) {
-      if (role === 'punch' || role === 'hurt' || role === 'dead') {
+      if (role === 'punch' || role === 'hurt' || role === 'dead' || role === 'cast') {
         // golpes alternam entre os clipes; cada novo disparo recomeça do início e dura o mesmo que no servidor
         const names = this.roles.get(role) ?? [];
-        const pick = role === 'dead' ? 0 : this.picks++;
+        const pick = role === 'dead' || role === 'cast' ? 0 : this.picks++;
         const a = this.actions.get(names[pick % Math.max(names.length, 1)] ?? '');
         a?.stop();
         const len = a?.getClip().duration ?? 1;
-        const want = role === 'punch' ? HA_COMBAT.punchAnim / 60 : role === 'hurt' ? HA_COMBAT.hurtAnim / 60 : len;
-        this.play(role, role === 'punch' ? 0.05 : 0.08, len / want, pick);
+        const want = role === 'cast' ? HA_CAST_ANIM / 60 : role === 'punch' ? HA_COMBAT.punchAnim / 60 : role === 'hurt' ? HA_COMBAT.hurtAnim / 60 : len;
+        this.play(role, role === 'punch' || role === 'cast' ? 0.05 : 0.08, len / want, pick);
       } else this.play(role, FADE, speed);
     } else if (role === 'run' || role === 'walk') {
       const a = this.actions.get(this.current);

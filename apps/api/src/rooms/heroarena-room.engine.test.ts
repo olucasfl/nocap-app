@@ -23,7 +23,9 @@ const toPlay = (room: HeroArenaRoomEngine, clock: { advance: (ms: number) => num
 };
 describe('haParseInput', () => {
   it('aceita o formato certo e recusa lixo', () => {
-    expect(haParseInput([5, 1, 0, 0.5, 1])).toEqual({ seq: 5, mx: 1, mz: 0, yaw: 0.5, jump: true, atk: false });
+    expect(haParseInput([5, 1, 0, 0.5, 1])).toEqual({ seq: 5, mx: 1, mz: 0, yaw: 0.5, jump: true, atk: false, ab: 0 });
+    expect(haParseInput([5, 0, 0, 0, 0, 0, 2])?.ab).toBe(2);
+    expect(haParseInput([5, 0, 0, 0, 0, 0, 9])?.ab).toBe(0);
     expect(haParseInput([5, 0, 0, 0, 0, 1])?.atk).toBe(true);
     expect(haParseInput([0, 1, 0, 0, 0])).toBeNull();
     expect(haParseInput([1.5, 1, 0, 0, 0])).toBeNull();
@@ -114,3 +116,19 @@ describe('sala da Arena de Heróis', () => {
     expect(bytes).toBeLessThan(2500);
   });
 });
+
+describe('poderes pela sala', () => {
+  it('o poder pedido pela rede aparece no quadro: efeito, recarga e animação', () => {
+    const { room, clock } = started();
+    toPlay(room, clock);
+    // ana é a vaga 1 (kit do Tecelão): Q é o Fio. O quadro mostra a recarga e a animação de lançar, e traz o efeito
+    room.receive('ana', [1, 0, 0, 0, 0, 0, 1]);
+    for (let i = 0; i < 20; i++) { clock.advance(17); room.tick(); }
+    const f = room.frameFor('ana')!;
+    const me = f.p.find((p) => p[0] === 1)!;
+    expect(me[13]).toBeGreaterThan(0); // recarga do Q
+    expect(f.e.length).toBeGreaterThan(0);
+    expect(f.e[0]!.length).toBe(9);
+  });
+});
+

@@ -178,7 +178,7 @@ export class HeroRig implements HeroAvatar {
       foreL = foreR = -0.2;
       torsoX = rising ? -0.05 : 0.18;
     }
-    if (i.act === HA_ACT.punch) {
+    if (i.act === HA_ACT.punch || i.act === HA_ACT.cast) {
       const t = this.actAge;
       const wind = Math.min(t / PUNCH_WIND, 1);
       const strike = Math.min(Math.max((t - PUNCH_WIND) / 0.06, 0), 1);

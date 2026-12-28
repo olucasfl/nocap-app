@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { HA_ACT, HA_BODY, HA_COMBAT, HA_DT, HaNetSim, HaPredictor, HaWorld, haAimDir, haCameraPose, haInit, haLoadArena, type HaInput } from './index';
+import { HA_ACT, HA_BODY, HA_COMBAT, HA_DT, HA_FX, HA_GUARD_TAKES, HA_KITS, HaNetSim, HaPredictor, HaWorld, haAimDir, haCameraPose, haInit, haLoadArena, type HaInput } from './index';
 
 beforeAll(async () => { await haInit(); });
 
@@ -380,5 +380,135 @@ describe('combate (fase 2)', () => {
     t.slots.get(1)!.hp = 0;
     punch(s);
     expect(state(s, 2).hp).toBe(HA_COMBAT.maxHp);
+  });
+});
+
+describe('poderes do kit', () => {
+  /** Dois heróis no chão: o 1 (kit `kit`) em (0,0) olhando para -Z e o 2 a `gap` metros à frente, de frente para ele. */
+  function arena(kit: number, gap = 6) {
+    const server = new HaNetSim(new HaWorld());
+    server.world.addStaticBox({ x: 0, y: -0.5, z: 0 }, { x: 60, y: 0.5, z: 60 });
+    server.join(1, { x: 0, y: 0.05, z: 0 }, 0, kit);
+    server.join(2, { x: 0, y: 0.05, z: -gap }, Math.PI, 2);
+    for (let i = 0; i < 30; i++) server.tick();
+    return server;
+  }
+  const view = (s: HaNetSim, id: number) => s.frame().combat[id]!;
+  const cast = (s: HaNetSim, q: 1 | 2, id = 1) => {
+    s.pushInput(id, inp({ ab: q }));
+    const def = HA_KITS[(s as unknown as { slots: Map<number, { kit: number }> }).slots.get(id)!.kit]![q - 1]!;
+    for (let i = 0; i < def.windup + 2; i++) s.tick();
+  };
+
+  it('Rajada (Armadura Q): acerta o primeiro herói na linha, tira vida e empurra', () => {
+    const s = arena(0);
+    const z0 = s.world.playerState(2)!.z;
+    cast(s, 1);
+    expect(view(s, 2).hp).toBe(HA_COMBAT.maxHp - HA_KITS[0]![0]!.damage);
+    expect(s.world.playerState(2)!.z).toBeLessThan(z0 - 0.1);
+    expect(s.frame().events.some((e) => e.kind === HA_FX.beam)).toBe(true);
+    expect(view(s, 1).act).toBe(HA_ACT.cast);
+  });
+
+  it('Rajada: fora do alcance, de lado ou com parede no meio não acerta', () => {
+    const far = arena(0, 30);
+    cast(far, 1);
+    expect(view(far, 2).hp).toBe(HA_COMBAT.maxHp);
+    const side = arena(0);
+    side.world.setPlayerState(2, { ...side.world.playerState(2)!, x: 4 });
+    cast(side, 1);
+    expect(view(side, 2).hp).toBe(HA_COMBAT.maxHp);
+    const wall = arena(0);
+    wall.world.addStaticBox({ x: 0, y: 1.5, z: -3 }, { x: 3, y: 1.5, z: 0.1 });
+    cast(wall, 1);
+    expect(view(wall, 2).hp).toBe(HA_COMBAT.maxHp);
+  });
+
+  it('recarga: o mesmo poder só sai de novo depois do tempo, e o quadro mostra a recarga', () => {
+    const s = arena(0);
+    cast(s, 1);
+    expect(view(s, 1).cd[0]).toBeGreaterThan(100);
+    const hp = view(s, 2).hp;
+    s.world.setPlayerState(2, { ...s.world.playerState(2)!, x: 0, z: -6, vx: 0, vz: 0 });
+    cast(s, 1);
+    expect(view(s, 2).hp).toBe(hp);
+  });
+
+  it('Impulso (Armadura E): joga o herói para a frente', () => {
+    const s = arena(0, 40);
+    const z0 = s.world.playerState(1)!.z;
+    cast(s, 2);
+    for (let i = 0; i < 20; i++) s.tick();
+    expect(s.world.playerState(1)!.z).toBeLessThan(z0 - 3);
+  });
+
+  it('Fio (Tecelão Q): puxa o alvo para perto de quem lançou', () => {
+    const s = arena(1, 10);
+    const gap0 = Math.abs(s.world.playerState(2)!.z - s.world.playerState(1)!.z);
+    cast(s, 1);
+    for (let i = 0; i < 25; i++) s.tick();
+    const gap1 = Math.abs(s.world.playerState(2)!.z - s.world.playerState(1)!.z);
+    expect(gap1).toBeLessThan(gap0 - 2);
+    expect(view(s, 2).hp).toBe(HA_COMBAT.maxHp - HA_KITS[1]![0]!.damage);
+    expect(s.frame().events.some((e) => e.kind === HA_FX.pull)).toBe(true);
+  });
+
+  it('Salto (Tecelão E): sobe', () => {
+    const s = arena(1);
+    cast(s, 2);
+    let top = 0;
+    for (let i = 0; i < 40; i++) { s.tick(); top = Math.max(top, s.world.playerState(1)!.y); }
+    expect(top).toBeGreaterThan(2);
+  });
+
+  it('Impacto (Bastião E): acerta quem está perto em volta, não quem está longe', () => {
+    const near = arena(2, 2.5);
+    cast(near, 2);
+    expect(view(near, 2).hp).toBe(HA_COMBAT.maxHp - HA_KITS[2]![1]!.damage);
+    const far = arena(2, 7);
+    cast(far, 2);
+    expect(view(far, 2).hp).toBe(HA_COMBAT.maxHp);
+  });
+
+  it('Guarda (Bastião Q): reduz o dano que chega por um tempo e depois acaba', () => {
+    const s = arena(2, 1.2);
+    cast(s, 1);
+    expect(view(s, 1).guard).toBe(true);
+    // o 2 soca o 1 (que está na guarda)
+    s.pushInput(2, inp({ atk: true, yaw: Math.PI }));
+    for (let i = 0; i < HA_COMBAT.punchWindup + 3; i++) s.tick();
+    expect(view(s, 1).hp).toBe(HA_COMBAT.maxHp - Math.round(HA_COMBAT.punchDamage * HA_GUARD_TAKES));
+    for (let i = 0; i < HA_KITS[2]![0]!.duration; i++) s.tick();
+    expect(view(s, 1).guard).toBe(false);
+  });
+
+  it('Trovão (Estrondo Q): cai na frente e acerta quem está no ponto, mesmo atrás de uma parede baixa', () => {
+    const s = arena(3, 7);
+    cast(s, 1);
+    expect(view(s, 2).hp).toBe(HA_COMBAT.maxHp - HA_KITS[3]![0]!.damage);
+    expect(s.frame().events.some((e) => e.kind === HA_FX.bolt)).toBe(true);
+    const miss = arena(3, 14);
+    cast(miss, 1);
+    expect(view(miss, 2).hp).toBe(HA_COMBAT.maxHp);
+  });
+
+  it('morto não lança poder; apertar o poder durante o soco ou outro poder não empilha', () => {
+    const s = arena(0);
+    const slots = (s as unknown as { slots: Map<number, { dead: number; hp: number }> }).slots;
+    slots.get(1)!.dead = 100; slots.get(1)!.hp = 0;
+    cast(s, 1);
+    expect(view(s, 2).hp).toBe(HA_COMBAT.maxHp);
+    const t = arena(0);
+    t.pushInput(1, inp({ ab: 1 }));
+    t.pushInput(1, inp({ ab: 2 }));
+    for (let i = 0; i < 8; i++) t.tick();
+    expect(view(t, 1).cd[1]).toBe(0); // o segundo pedido (E) foi ignorado: o Q ainda estava sendo preparado
+  });
+
+  it('rede atrasada (entrada repetida) não repete o poder', () => {
+    const s = arena(0);
+    s.pushInput(1, inp({ ab: 1 }));
+    for (let i = 0; i < 60; i++) s.tick();
+    expect(view(s, 2).hp).toBe(HA_COMBAT.maxHp - HA_KITS[0]![0]!.damage); // uma vez só
   });
 });

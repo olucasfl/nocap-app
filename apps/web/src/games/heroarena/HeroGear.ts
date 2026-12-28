@@ -24,6 +24,8 @@ const PALETTE: Record<HeroKind, Palette> = {
   estrondo: { suit: 0x35286b, plate: 0x4a3a8f, trim: 0xffc83d, glow: 0x7fe8ff },
 };
 export const heroSuitColor = (k: HeroKind): number => PALETTE[k].suit;
+export const heroGlowColor = (k: HeroKind): number => PALETTE[k].glow;
+export const heroTrimColor = (k: HeroKind): number => PALETTE[k].trim;
 
 export interface Gear {
   /** Materiais que pulsam (brilho). */

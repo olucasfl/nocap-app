@@ -1,4 +1,7 @@
-import { HA_ACT, HA_COMBAT, HA_CHEST_Y, haForward, haPunchHits, type HaAct } from './combat';
+import {
+  HA_ACT, HA_CAST_ANIM, HA_CHEST_Y, HA_COMBAT, HA_EVENT_TICKS, HA_FX, HA_GUARD_TAKES, HA_KITS, haForward, haPunchHits, haRayToPoint,
+  type HaAct, type HaEvent, type HaFxKind,
+} from './combat';
 import { HaWorld, type HaInput, type HaPlayerState, type HaSnapshot, type HaVec } from './world';
 
 /** Quantas entradas ficam na fila de um herói. Passar disso é aparelho adiantado ou tentando correr mais rápido. */
@@ -40,16 +43,26 @@ interface Slot {
   actLeft: number;
   /** Ticks até nascer de novo (só morto). */
   dead: number;
+  // ---- poderes (fase 2b) ----
+  kit: number;
+  /** Recarga restante de cada poder (Q, E) e qual está sendo preparado (-1 nenhum) com os ticks que faltam. */
+  cdA: [number, number];
+  castSlot: number;
+  castIn: number;
+  /** Ticks de guarda que faltam (dano reduzido). */
+  guard: number;
 }
 
 /** Estado de combate que vai no quadro. */
-export interface HaCombatView { hp: number; act: HaAct; kills: number }
+export interface HaCombatView { hp: number; act: HaAct; kills: number; guard: boolean; cd: [number, number] }
 
 export interface HaFrame {
   snap: HaSnapshot;
   /** Última entrada processada de cada herói: o aparelho descarta o que já foi aplicado e refaz o resto. */
   acks: Record<number, number>;
   combat: Record<number, HaCombatView>;
+  /** Efeitos recentes (raios, anéis...): o aparelho desenha os que ainda não viu pelo número. */
+  events: HaEvent[];
 }
 
 /**
@@ -58,14 +71,18 @@ export interface HaFrame {
  */
 export class HaNetSim {
   private readonly slots = new Map<number, Slot>();
+  private readonly events: HaEvent[] = [];
+  private evId = 0;
 
   constructor(readonly world: HaWorld) {}
 
-  join(id: number, feet: HaVec, yaw = 0): void {
+  /** `kit` (0 a 3) escolhe os poderes: ver `HA_KITS`. */
+  join(id: number, feet: HaVec, yaw = 0, kit = id % HA_KITS.length): void {
     this.world.addPlayer(id, feet, yaw);
     this.slots.set(id, {
       queue: [], last: null, ack: 0, starved: 0, owed: 0, credit: 0,
       spawn: { ...feet }, spawnYaw: yaw, hp: HA_COMBAT.maxHp, kills: 0, cd: 0, hitIn: 0, act: HA_ACT.none, actLeft: 0, dead: 0,
+      kit, cdA: [0, 0], castSlot: -1, castIn: 0, guard: 0,
     });
   }
 
@@ -92,7 +109,8 @@ export class HaNetSim {
     s.starved = 0;
     // Morto não anda nem soca (a gravidade continua): a mesma entrada neutra em todo mundo, previsão ou não.
     const alive = s.dead === 0;
-    if (alive && input.atk && s.cd === 0) this.startPunch(s);
+    if (alive && input.atk && s.cd === 0 && s.castIn === 0) this.startPunch(s);
+    if (alive && input.ab && s.castIn === 0 && s.hitIn === 0) this.startCast(s, input.ab - 1);
     if (s.owed > 0) { s.owed--; return; } // já andou no lugar desta (repetição), só confirma
     this.world.movePlayer(id, alive ? input : { ...input, mx: 0, mz: 0, jump: false });
   }
@@ -121,30 +139,116 @@ export class HaNetSim {
         const toi = this.world.rayCast(from, { x: dx / dist, y: dy / dist, z: dz / dist }, dist, id);
         if (toi !== null && toi < dist - 0.5) continue;
       }
-      this.world.knock(tid, { x: f.x * HA_COMBAT.punchKnock, y: HA_COMBAT.punchKnockUp, z: f.z * HA_COMBAT.punchKnock });
-      t.hp = Math.max(0, t.hp - HA_COMBAT.punchDamage);
-      if (t.hp === 0) {
-        t.dead = HA_COMBAT.respawn;
-        t.act = HA_ACT.dead;
-        t.actLeft = 0;
-        t.hitIn = 0;
-        s.kills++;
-      } else {
-        t.act = HA_ACT.hurt;
-        t.actLeft = HA_COMBAT.hurtAnim;
-      }
+      this.hurt(id, s, tid, t, HA_COMBAT.punchDamage, { x: f.x * HA_COMBAT.punchKnock, y: HA_COMBAT.punchKnockUp, z: f.z * HA_COMBAT.punchKnock });
       return;
+    }
+  }
+
+  /** Dano e empurrão em `tid`: a guarda reduz o dano, zerar a vida mata e soma abate para quem acertou. */
+  private hurt(_id: number, att: Slot, tid: number, t: Slot, dmg: number, push: HaVec): void {
+    if (t.dead > 0) return;
+    this.world.knock(tid, push);
+    t.hp = Math.max(0, t.hp - Math.round(t.guard > 0 ? dmg * HA_GUARD_TAKES : dmg));
+    if (t.hp === 0) {
+      t.dead = HA_COMBAT.respawn;
+      t.act = HA_ACT.dead;
+      t.actLeft = 0;
+      t.hitIn = 0;
+      t.castIn = 0;
+      t.guard = 0;
+      att.kills++;
+    } else if (dmg > 0) {
+      t.act = HA_ACT.hurt;
+      t.actLeft = HA_COMBAT.hurtAnim;
+    }
+  }
+
+  private emit(kind: HaFxKind, who: number, a: HaVec, b: HaVec): void {
+    this.events.push({ id: ++this.evId, kind, who, tick: this.world.tick, a: { ...a }, b: { ...b } });
+  }
+
+  private startCast(s: Slot, idx: number): void {
+    const def = HA_KITS[s.kit % HA_KITS.length]?.[idx];
+    if (!def || s.cdA[idx]! > 0) return;
+    s.cdA[idx as 0 | 1] = def.cd;
+    s.castSlot = idx;
+    s.castIn = def.windup;
+    s.act = HA_ACT.cast;
+    s.actLeft = HA_CAST_ANIM;
+  }
+
+  /** Outros heróis vivos com seu estado, para os poderes escolherem alvo. */
+  private others(id: number) {
+    const out: Array<{ tid: number; t: Slot; st: HaPlayerState }> = [];
+    for (const [tid, t] of this.slots) {
+      if (tid === id || t.dead > 0) continue;
+      const st = this.world.playerState(tid);
+      if (st) out.push({ tid, t, st });
+    }
+    return out;
+  }
+
+  /** O poder pedido chegou ao fim da preparação: acontece agora. */
+  private resolveCast(id: number, s: Slot): void {
+    const att = this.world.playerState(id);
+    const def = HA_KITS[s.kit % HA_KITS.length]?.[s.castSlot];
+    if (!att || !def || s.dead > 0) return;
+    const f = haForward(att.yaw);
+    const chest = { x: att.x, y: att.y + HA_CHEST_Y, z: att.z };
+    const dir = { x: f.x, y: 0, z: f.z };
+    const feet = { x: att.x, y: att.y, z: att.z };
+
+    if (def.kind === 'blast' || def.kind === 'pull') {
+      // raio reto à frente: o primeiro herói dentro da largura, e sem parede no meio
+      let best: { tid: number; t: Slot; st: HaPlayerState; along: number } | null = null;
+      for (const o of this.others(id)) {
+        const r = haRayToPoint(chest, dir, def.range, { x: o.st.x, y: o.st.y + HA_CHEST_Y, z: o.st.z });
+        if (r.side > def.radius || (best && r.along >= best.along) || r.along < 0.3) continue;
+        best = { ...o, along: r.along };
+      }
+      // o raio também bate no corpo do alvo: só conta como parede se parar antes dele (folga do raio do corpo)
+      const wall = this.world.rayCast(chest, dir, def.range, id);
+      const clear = best !== null && (wall === null || wall > best.along - 0.6);
+      let end = wall ?? def.range;
+      if (best && clear) {
+        end = best.along;
+        const to = def.kind === 'pull' ? { x: -f.x * def.knock, y: def.knockUp, z: -f.z * def.knock } : { x: f.x * def.knock, y: def.knockUp, z: f.z * def.knock };
+        this.hurt(id, s, best.tid, best.t, def.damage, to);
+      }
+      this.emit(def.kind === 'pull' ? HA_FX.pull : HA_FX.beam, id, chest, { x: chest.x + dir.x * end, y: chest.y, z: chest.z + dir.z * end });
+    } else if (def.kind === 'dash' || def.kind === 'leap') {
+      this.world.knock(id, { x: f.x * def.knock, y: def.knockUp, z: f.z * def.knock });
+      this.emit(HA_FX.ring, id, feet, feet);
+    } else if (def.kind === 'guard') {
+      s.guard = def.duration;
+      this.emit(HA_FX.aura, id, feet, feet);
+    } else if (def.kind === 'slam' || def.kind === 'thunder') {
+      const c = def.kind === 'thunder' ? { x: att.x + f.x * def.range, y: att.y, z: att.z + f.z * def.range } : feet;
+      for (const o of this.others(id)) {
+        const dx = o.st.x - c.x, dz = o.st.z - c.z;
+        const d = Math.hypot(dx, dz);
+        if (d > def.radius + 0.35 || Math.abs(o.st.y - c.y) > 2.2) continue;
+        const nx = d > 0.01 ? dx / d : f.x, nz = d > 0.01 ? dz / d : f.z;
+        this.hurt(id, s, o.tid, o.t, def.damage, { x: nx * def.knock, y: def.knockUp, z: nz * def.knock });
+      }
+      if (def.kind === 'thunder') this.emit(HA_FX.bolt, id, { x: c.x, y: c.y + 14, z: c.z }, c);
+      else this.emit(HA_FX.ring, id, c, { x: def.radius, y: 0, z: 0 });
     }
   }
 
   private combatTick(id: number, s: Slot): void {
     if (s.cd > 0) s.cd--;
+    if (s.cdA[0] > 0) s.cdA[0]--;
+    if (s.cdA[1] > 0) s.cdA[1]--;
+    if (s.guard > 0) s.guard--;
     if (s.hitIn > 0 && --s.hitIn === 0) this.resolvePunch(id, s);
+    if (s.castIn > 0 && --s.castIn === 0) this.resolveCast(id, s);
     if (s.dead > 0) {
       if (--s.dead === 0) {
         this.world.setPlayerState(id, { x: s.spawn.x, y: s.spawn.y, z: s.spawn.z, vx: 0, vy: 0, vz: 0, yaw: s.spawnYaw, grounded: false });
         s.hp = HA_COMBAT.maxHp;
         s.act = HA_ACT.none;
+        s.cdA = [0, 0];
       }
     } else if (s.actLeft > 0 && --s.actLeft === 0) s.act = HA_ACT.none;
   }
@@ -164,7 +268,7 @@ export class HaNetSim {
         s.starved++;
         s.owed++;
         // repetir a última entrada nunca repete o soco
-        this.world.movePlayer(id, s.dead > 0 ? { ...s.last, mx: 0, mz: 0, jump: false, atk: false } : { ...s.last, atk: false });
+        this.world.movePlayer(id, s.dead > 0 ? { ...s.last, mx: 0, mz: 0, jump: false, atk: false, ab: 0 } : { ...s.last, atk: false, ab: 0 });
       } else {
         const st = this.world.playerState(id);
         s.credit = Math.min(s.credit + 1, HA_CREDIT_MAX);
@@ -172,6 +276,8 @@ export class HaNetSim {
       }
     }
     for (const [id, s] of this.slots) this.combatTick(id, s);
+    // efeitos velhos saem da lista (o aparelho já viu ou perdeu o momento)
+    while (this.events.length && this.world.tick - this.events[0]!.tick > HA_EVENT_TICKS) this.events.shift();
     this.world.step();
   }
 
@@ -181,8 +287,8 @@ export class HaNetSim {
     // entrada que o servidor já andou e o herói parece pular ~12 cm para trás e para a frente.
     for (const [id, s] of this.slots) acks[id] = s.ack + s.owed;
     const combat: Record<number, HaCombatView> = {};
-    for (const [id, s] of this.slots) combat[id] = { hp: s.hp, act: s.act, kills: s.kills };
-    return { snap: this.world.snapshot(), acks, combat };
+    for (const [id, s] of this.slots) combat[id] = { hp: s.hp, act: s.act, kills: s.kills, guard: s.guard > 0, cd: [s.cdA[0], s.cdA[1]] };
+    return { snap: this.world.snapshot(), acks, combat, events: [...this.events] };
   }
 }
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
-  HA_ACT, HA_ARENA_BOXES, HA_COMBAT, HA_PROP_SPAWNS,
+  HA_ACT, HA_ARENA_BOXES, HA_COMBAT, HA_FX, HA_PROP_SPAWNS,
   type HaAct, type HaCameraPose, type HaPlayerState, type HaPropState,
 } from '@nocap/games/heroarena';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -11,6 +11,7 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { HeroRig, type HeroAvatar, type RigIn } from './HeroRig';
 import { HeroModel, loadHeroModel, type HeroAsset } from './HeroModel';
+import { heroGlowColor, heroKindOf, heroTrimColor } from './HeroGear';
 
 /** Qualidade gráfica (spec 093, fase 3). Baixa roda em celular fraco; alta é para computador. */
 export type HeroQuality = 'baixa' | 'media' | 'alta';
@@ -35,7 +36,13 @@ export class HeroScene {
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(65, 1, 0.1, 400);
-  private readonly heroes = new Map<number, { rig: HeroAvatar; in: RigIn }>();
+  private readonly heroes = new Map<number, { rig: HeroAvatar; in: RigIn; bubble: THREE.Mesh | null; guard: boolean }>();
+  private readonly fx: Array<{ obj: THREE.Mesh; age: number; life: number; grow: number; base: THREE.Vector3 }> = [];
+  private readonly fxGeo = {
+    cyl: new THREE.CylinderGeometry(1, 1, 1, 12, 1, true),
+    ring: new THREE.TorusGeometry(1, 0.06, 8, 40),
+    sphere: new THREE.SphereGeometry(1, 20, 14),
+  };
   private model: HeroAsset | null = null;
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
@@ -157,7 +164,7 @@ export class HeroScene {
     const color = HERO_COLORS[slot % HERO_COLORS.length]!;
     const rig: HeroAvatar = this.model ? new HeroModel(this.model, slot) : new HeroRig(color);
     this.scene.add(rig.root);
-    const h = { rig, in: { speed: 0, vy: 0, grounded: true, act: HA_ACT.none as HaAct, hp: 1 } };
+    const h = { rig, in: { speed: 0, vy: 0, grounded: true, act: HA_ACT.none as HaAct, hp: 1 }, bubble: null as THREE.Mesh | null, guard: false };
     this.heroes.set(slot, h);
     return h;
   }
@@ -166,7 +173,7 @@ export class HeroScene {
   setHeroAt(
     slot: number,
     s: Pick<HaPlayerState, 'x' | 'y' | 'z' | 'yaw'>,
-    a?: { vx: number; vy: number; vz: number; grounded: boolean; act?: HaAct; hp?: number },
+    a?: { vx: number; vy: number; vz: number; grounded: boolean; act?: HaAct; hp?: number; guard?: boolean },
   ): void {
     const h = this.heroes.get(slot) ?? this.makeHero(slot);
     h.rig.root.position.set(s.x, s.y, s.z);
@@ -177,6 +184,66 @@ export class HeroScene {
       h.in.grounded = a.grounded;
       h.in.act = a.act ?? HA_ACT.none;
       h.in.hp = (a.hp ?? HA_COMBAT.maxHp) / HA_COMBAT.maxHp;
+      h.guard = !!a.guard;
+    }
+  }
+
+  /** Efeito de poder vindo do servidor (raio, anel, relâmpago, fio). `who` é a vaga de quem lançou (dá a cor). */
+  addFx(kind: number, who: number, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): void {
+    const k = heroKindOf(who);
+    const color = kind === HA_FX.pull ? heroTrimColor(k) : heroGlowColor(k);
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    let mesh: THREE.Mesh;
+    let life = 0.3;
+    let grow = 0;
+    if (kind === HA_FX.beam || kind === HA_FX.pull || kind === HA_FX.bolt) {
+      const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) || 0.01;
+      const w = kind === HA_FX.bolt ? 0.28 : kind === HA_FX.pull ? 0.035 : 0.09;
+      mesh = new THREE.Mesh(this.fxGeo.cyl, mat);
+      mesh.scale.set(w, len, w);
+      mesh.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z).normalize());
+      life = kind === HA_FX.pull ? 0.45 : 0.28;
+      if (kind === HA_FX.bolt) {
+        // clarão no chão onde o relâmpago cai
+        const flash = new THREE.Mesh(this.fxGeo.ring, mat);
+        flash.rotation.x = Math.PI / 2;
+        flash.position.set(b.x, b.y + 0.05, b.z);
+        flash.scale.setScalar(2.4);
+        this.scene.add(flash);
+        this.fx.push({ obj: flash, age: 0, life: 0.45, grow: 0.6, base: flash.scale.clone() });
+      }
+    } else {
+      // anel no chão: `b.x` traz o raio do impacto (0 = anel pequeno do impulso e da guarda)
+      const r = kind === HA_FX.ring && b.x > 0.1 ? b.x : 1.1;
+      mesh = new THREE.Mesh(this.fxGeo.ring, mat);
+      mesh.rotation.x = Math.PI / 2;
+      mesh.position.set(a.x, a.y + 0.06, a.z);
+      mesh.scale.setScalar(r * 0.4);
+      life = 0.45;
+      grow = r * 0.6;
+      this.scene.add(mesh);
+      this.fx.push({ obj: mesh, age: 0, life, grow, base: mesh.scale.clone() });
+      return;
+    }
+    this.scene.add(mesh);
+    this.fx.push({ obj: mesh, age: 0, life, grow, base: mesh.scale.clone() });
+  }
+
+  private updateFx(dt: number): void {
+    for (let i = this.fx.length - 1; i >= 0; i--) {
+      const f = this.fx[i]!;
+      f.age += dt;
+      const t = f.age / f.life;
+      if (t >= 1) {
+        this.scene.remove(f.obj);
+        (f.obj.material as THREE.Material).dispose();
+        this.fx.splice(i, 1);
+        continue;
+      }
+      (f.obj.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t);
+      if (f.grow) f.obj.scale.setScalar(f.base.x + f.grow * t * 1.6);
+      else if (f.obj.geometry === this.fxGeo.cyl) { f.obj.scale.x = f.base.x * (1 - t * 0.7); f.obj.scale.z = f.base.z * (1 - t * 0.7); }
     }
   }
 
@@ -186,6 +253,7 @@ export class HeroScene {
       if (slots.has(slot)) continue;
       this.scene.remove(h.rig.root);
       h.rig.dispose();
+      if (h.bubble) { (h.bubble.material as THREE.Material).dispose(); }
       this.heroes.delete(slot);
     }
   }
@@ -208,10 +276,21 @@ export class HeroScene {
     this.camera.position.set(cam.pos.x, cam.pos.y, cam.pos.z);
     this.camera.lookAt(cam.look.x, cam.look.y, cam.look.z);
     this.camera.updateMatrixWorld();
-    for (const h of this.heroes.values()) {
+    for (const [slot, h] of this.heroes) {
       h.rig.update(Math.min(dt, 0.05), h.in);
       h.rig.faceCamera(this.camera);
+      // bolha da guarda: esfera clara em volta do herói enquanto a guarda durar
+      if (h.guard && !h.bubble) {
+        h.bubble = new THREE.Mesh(this.fxGeo.sphere, new THREE.MeshBasicMaterial({
+          color: heroGlowColor(heroKindOf(slot)), transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending,
+        }));
+        h.bubble.scale.set(0.85, 1.1, 0.85);
+        h.bubble.position.y = 0.95;
+        h.rig.root.add(h.bubble);
+      }
+      if (h.bubble) h.bubble.visible = h.guard;
     }
+    this.updateFx(Math.min(dt, 0.05));
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
   }

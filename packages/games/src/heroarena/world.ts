@@ -22,6 +22,8 @@ export interface HaInput {
   jump: boolean;
   /** Soco apertado neste tick (o servidor decide se acerta; não entra na previsão do movimento). */
   atk?: boolean;
+  /** Poder pedido neste tick: 1 = tecla Q, 2 = tecla E (0 ou ausente = nenhum). */
+  ab?: number;
 }
 
 /** O que define um herói no mundo: com isto o servidor e a previsão do aparelho voltam ao mesmo ponto. */
