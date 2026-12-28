@@ -299,7 +299,9 @@ export interface BolaRoomState {
 /** Arena de Heróis (spec 093): quem é cada vaga numérica do mundo da sala. O quadro `has` chega por `subscribeRoom`. */
 export interface HeroArenaRoomState {
   startAt: number | null;
-  roster: { slot: number; id: string; name: string }[];
+  roster: { slot: number; id: string; name: string; kit: number }[];
+  /** Herói de cada pessoa na sala (a escolha dela ou, sem escolha, a ordem de entrada). */
+  picks: { id: string; kit: number }[];
   hz: number;
 }
 

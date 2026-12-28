@@ -4,7 +4,14 @@ import * as THREE from 'three';
 export type HeroKind = 'armadura' | 'tecelao' | 'bastiao' | 'estrondo';
 export const HERO_KINDS: HeroKind[] = ['armadura', 'tecelao', 'bastiao', 'estrondo'];
 export const HERO_NAMES: Record<HeroKind, string> = { armadura: 'Armadura', tecelao: 'Tecelão', bastiao: 'Bastião', estrondo: 'Estrondo' };
-export const heroKindOf = (slot: number): HeroKind => HERO_KINDS[slot % HERO_KINDS.length]!;
+/** Herói de cada vaga da sala, vindo do servidor (a escolha no hangar). Sem entrada vale a vaga mod 4 (treino e testes). */
+const slotKits = new Map<number, number>();
+export const setSlotKits = (roster: Array<{ slot: number; kit: number }>): void => {
+  slotKits.clear();
+  for (const r of roster) slotKits.set(r.slot, r.kit);
+};
+export const kitOfSlot = (slot: number): number => slotKits.get(slot) ?? slot % HERO_KINDS.length;
+export const heroKindOf = (slot: number): HeroKind => HERO_KINDS[kitOfSlot(slot)]!;
 
 interface Palette {
   /** Corpo do manequim (traje). */

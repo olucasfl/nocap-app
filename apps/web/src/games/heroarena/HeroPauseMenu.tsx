@@ -12,6 +12,7 @@ interface Props {
   onResume: () => void;
   onLeave: () => void;
   code: string;
+  color?: string;
 }
 
 const QUALITIES: Array<{ id: HeroQuality; label: string }> = [
@@ -24,13 +25,13 @@ const QUALITIES: Array<{ id: HeroQuality; label: string }> = [
  * Menu de pausa (Esc). O jogo online NÃO pausa: o mundo segue no servidor, então o menu avisa. Opções valem na hora
  * e ficam guardadas no aparelho.
  */
-export function HeroPauseMenu({ quality, onQuality, onResume, onLeave, code }: Props) {
+export function HeroPauseMenu({ quality, onQuality, onResume, onLeave, code, color }: Props) {
   const [page, setPage] = useState<Page>('main');
   const s = useHeroSettings();
 
   return (
     <div className="hx-pause" role="dialog" aria-modal="true" aria-label="Menu do jogo">
-      <div className="hx-sheet">
+      <div className="hx-sheet" style={{ ['--c' as string]: color }}>
         {page === 'main' && (
           <>
             <h1>Pausa</h1>

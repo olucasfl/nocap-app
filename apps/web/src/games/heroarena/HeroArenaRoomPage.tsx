@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { CODE_RE, createRoom, joinErrorMessage, joinRoom, leaveRoom, sendRoom, useMeId, useRoom } from '@/lib/rooms';
 import { HeroOnlinePlay } from './HeroOnlinePlay';
-import { ALL_HEROES, heroInfoOf } from './heroInfo';
+import { HeroHangar } from './HeroHangar';
+import { ALL_HEROES } from './heroInfo';
 import { ensureHeroFonts } from './fonts';
 import './theme.css';
 
@@ -93,10 +94,14 @@ export function HeroArenaRoomPage() {
 
   if (snap.phase === 'play' && me) return <HeroOnlinePlay mySlot={me.slot} />;
 
-  // no lobby o herói de cada um já é conhecido: a vaga é a ordem de entrada (começando em 1), igual à do servidor
-  const slotOfMember = (i: number) => i + 1;
-  const myIndex = snap.members.findIndex((m) => m.id === myId);
-  const mine = myIndex >= 0 ? heroInfoOf(slotOfMember(myIndex)) : null;
+  // no lobby o herói de cada um vem do servidor: a escolha no hangar ou, sem escolha, a ordem de entrada
+  const kitOfMember = (id: string) => info?.picks?.find((p) => p.id === id)?.kit ?? 0;
+  const myKit = kitOfMember(myId ?? '');
+  const takenBy = new Map<number, string[]>();
+  for (const m of snap.members) {
+    const kk = kitOfMember(m.id);
+    takenBy.set(kk, [...(takenBy.get(kk) ?? []), m.username]);
+  }
 
   const copy = async () => {
     try {
@@ -121,8 +126,8 @@ export function HeroArenaRoomPage() {
           <section className="hx-box hx-menu" aria-label="Jogadores">
             <h2>Jogadores ({snap.members.length})</h2>
             <ul className="hx-roster">
-              {snap.members.map((m, i) => {
-                const h = heroInfoOf(slotOfMember(i));
+              {snap.members.map((m) => {
+                const h = ALL_HEROES[kitOfMember(m.id)]!;
                 return (
                   <li key={m.id} style={{ ['--c' as string]: h.color }}>
                     <span className="nm">{m.username}</span>
@@ -140,9 +145,11 @@ export function HeroArenaRoomPage() {
               <button type="button" className="hx-btn alt block" onClick={() => void leaveRoom()}>Sair</button>
             </div>
           </section>
-          <section className="hx-heroes" aria-label="Seu herói">
-            {mine ? <HeroCard h={mine} me /> : null}
-            {ALL_HEROES.filter((h) => h.kind !== mine?.kind).map((h) => <HeroCard key={h.kind} h={h} />)}
+          <section className="hx-box hx-wide" aria-label="Hangar">
+            <h2>Escolha seu herói</h2>
+            {snap.phase === 'lobby'
+              ? <HeroHangar kit={myKit} onPick={(k) => sendRoom('hapick', k)} takenBy={takenBy} />
+              : <HeroHangar kit={myKit} onPick={() => undefined} takenBy={takenBy} />}
           </section>
         </div>
       </div>

@@ -5,7 +5,11 @@ import {
 } from '@nocap/games/heroarena';
 import { currentRtt, leaveRoom, sendRoomQuiet, subscribeRoom, useRoom } from '@/lib/rooms';
 import { HeroScene, readHeroQuality, type HeroQuality } from './HeroScene';
+import { kitOfSlot, setSlotKits } from './HeroGear';
 import { HeroHud, EMPTY_HUD, type HudData } from './HeroHud';
+import { HeroFx } from './HeroFx';
+import { HeroTouch, isTouchDevice, newTouchCtl, type TouchCtl } from './HeroTouch';
+import { heroInfoOf } from './heroInfo';
 import { HeroPauseMenu } from './HeroPauseMenu';
 import { ensureHeroFonts } from './fonts';
 import { getHeroSettings, useHeroSettings } from './settings';
@@ -51,6 +55,10 @@ function bracket(frames: Frame[], at: number): { a: Frame; b: Frame; k: number }
 export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<HeroScene | null>(null);
+  const fxEl = useRef<HTMLDivElement>(null);
+  const touchCtl = useRef<TouchCtl>(newTouchCtl());
+  const touch = isTouchDevice();
+  const namesRef = useRef(new Map<number, string>());
   const [quality, setQuality] = useState<HeroQuality>(readHeroQuality);
   const [hud, setHud] = useState<HudData>(EMPTY_HUD);
   const [menu, setMenu] = useState(false);
@@ -60,6 +68,8 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
   const names = new Map<number, string>();
   const byId = new Map((snap?.members ?? []).map((m) => [m.id, m.username]));
   for (const r of snap?.heroarena?.roster ?? []) names.set(r.slot, byId.get(r.id) ?? r.name);
+  namesRef.current = names;
+  setSlotKits(snap?.heroarena?.roster ?? []); // o herói de cada vaga é o que o servidor registrou na largada
   // o laço da partida mora num efeito que não se refaz: ele conversa com a tela por estes ganchos
   const menuRef = useRef(false);
   const hudSink = useRef<(d: HudData) => void>(() => undefined);
@@ -73,7 +83,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
 
   const resume = () => {
     menuSink.current(false);
-    void cv.current?.requestPointerLock();
+    if (!touch) void cv.current?.requestPointerLock();
   };
   const leave = () => {
     if (document.pointerLockElement) document.exitPointerLock();
@@ -93,6 +103,8 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       haLoadArena(world, false);
       const scene = new HeroScene(canvas);
       sceneRef.current = scene;
+      const fx = new HeroFx(fxEl.current!);
+      const lastHp = new Map<number, number>();
       scene.setFov(getHeroSettings().fov);
       let predictor: HaPredictor | null = null;
       const frames: Frame[] = [];
@@ -102,7 +114,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       let yaw = 0;
       let pitch = 0.25;
       // o que o servidor diz do meu herói (vida, animação, abates) e o soco que desenho já ao apertar
-      const myMaxHp = haKit(mySlot).hp;
+      const myMaxHp = haKit(kitOfSlot(mySlot)).hp;
       let myHp: number = myMaxHp;
       let myAct: HaAct = HA_ACT.none;
       let myKills = 0;
@@ -124,11 +136,26 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
           lastFx = ev[0]!;
           scene.addFx(ev[1]!, ev[2]!, { x: ev[3]!, y: ev[4]!, z: ev[5]! }, { x: ev[6]!, y: ev[7]!, z: ev[8]! });
         }
+        // dano nos outros: o alvo pisca, o número sobe e a mira marca o acerto
+        for (const r of f.p) {
+          const slot = r[0]!;
+          if (slot === mySlot) continue;
+          const hpNow = r[9] ?? 0;
+          const before = lastHp.get(slot);
+          lastHp.set(slot, hpNow);
+          if (before !== undefined && hpNow < before && hpNow > 0 || (before !== undefined && hpNow === 0 && before > 0)) {
+            const dealt = Math.round(before - hpNow);
+            scene.hitHero(slot);
+            const sp = scene.headScreen(slot, 2.0);
+            if (sp?.on) fx.damage(slot, dealt, sp.x, sp.y, dealt >= 20 ? '#ffc21a' : '#ffffff');
+            else fx.hitMarker();
+          }
+        }
         const row = f.p.find((p) => p[0] === mySlot);
         if (!row) return;
         if (!predictor) {
           world.addPlayer(mySlot, { x: row[1]!, y: row[2]!, z: row[3]! }, row[7]);
-          world.setSpeed(mySlot, haKit(mySlot).speed); // a classe muda a corrida: a previsão usa o mesmo valor do servidor
+          world.setSpeed(mySlot, haKit(kitOfSlot(mySlot)).speed); // a classe muda a corrida: a previsão usa o mesmo valor do servidor
           world.setPlayerState(mySlot, stateOf(row));
           predictor = new HaPredictor(world, mySlot);
           yaw = row[7]!;
@@ -136,6 +163,19 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
         }
         const prevHp = myHp;
         myHp = row[9] ?? myHp;
+        if (myHp < prevHp) {
+          // de onde veio: o herói mais perto de mim naquele quadro
+          let near: { x: number; z: number } | null = null, nd = Infinity;
+          for (const r of f.p) {
+            if (r[0] === mySlot) continue;
+            const d = Math.hypot(r[1]! - row[1]!, r[3]! - row[3]!);
+            if (d < nd) { nd = d; near = { x: r[1]! - row[1]!, z: r[3]! - row[3]! }; }
+          }
+          if (near) {
+            const fwd = { x: -Math.sin(yaw), z: -Math.cos(yaw) }, rgt = { x: Math.cos(yaw), z: -Math.sin(yaw) };
+            fx.hurtFrom(Math.atan2(near.x * rgt.x + near.z * rgt.z, near.x * fwd.x + near.z * fwd.z));
+          }
+        }
         if (myHp < prevHp && myHp > 0 && getHeroSettings().shake) scene.shake(Math.min(0.35, 0.08 + (prevHp - myHp) / 120));
         myAct = (row[10] ?? 0) as HaAct;
         myKills = row[11] ?? 0;
@@ -179,8 +219,10 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
         yaw -= e.movementX * 0.0025 * st.sens;
         pitch = Math.min(Math.max(pitch - e.movementY * 0.0025 * st.sens * (st.invertY ? -1 : 1), -1.1), 1.2);
       };
-      const lock = () => { if (!menuRef.current) void canvas.requestPointerLock(); };
+      const lock = () => { if (!menuRef.current && !touch) void canvas.requestPointerLock(); };
+      if (touch) locked = true;
       const onLockChange = () => {
+        if (touch) return;
         locked = document.pointerLockElement === canvas;
         if (!locked) { keys.clear(); atkQueued = false; menuSink.current(true); }
         else menuSink.current(false);
@@ -203,6 +245,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
         document.removeEventListener('pointerlockchange', onLockChange);
         canvas.removeEventListener('mousedown', mouseDown);
         removeEventListener('resize', onResize);
+        fx.dispose();
         scene.dispose();
         world.free();
       });
@@ -219,10 +262,21 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
           acc -= HA_DT;
           if (!predictor) continue;
           const dead = myHp <= 0;
+          const tc = touchCtl.current;
+          if (touch && !menuRef.current) {
+            const st = getHeroSettings();
+            yaw -= tc.lookX * 0.0042 * st.sens;
+            pitch = Math.min(Math.max(pitch - tc.lookY * 0.0042 * st.sens * (st.invertY ? -1 : 1), -1.1), 1.2);
+            tc.lookX = 0; tc.lookY = 0;
+            if (tc.atk) { atkQueued = true; tc.atk = false; }
+            if (tc.jump) { jumpQueued = true; tc.jump = false; }
+            if (tc.ab) { abQueued = tc.ab; tc.ab = 0; }
+          }
+          const tmx = touch && !menuRef.current ? tc.mx : 0, tmz = touch && !menuRef.current ? tc.mz : 0;
           const input: HaInput = {
             seq: ++seq,
-            mx: dead ? 0 : (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0),
-            mz: dead ? 0 : (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
+            mx: dead ? 0 : Math.max(-1, Math.min(1, (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + tmx)),
+            mz: dead ? 0 : Math.max(-1, Math.min(1, (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) + tmz)),
             yaw,
             jump: !dead && (jumpQueued || keys.has('Space')),
             atk: !dead && atkQueued,
@@ -273,6 +327,18 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
           scene.setProps(props);
         }
         scene.keepHeroes(seen);
+        // placas de nome e vida em cima dos outros
+        const keep = new Set<number>();
+        for (const slot of seen) {
+          if (slot === mySlot) continue;
+          const hpN = lastHp.get(slot) ?? 100;
+          const kinfo = heroInfoOf(slot);
+          const sp = scene.headScreen(slot, 2.3);
+          if (!sp) continue;
+          keep.add(slot);
+          fx.plate(slot, namesRef.current.get(slot) ?? kinfo.name, kinfo.color, Math.max(0, Math.min(1, hpN / haKit(kitOfSlot(slot)).hp)), sp.x, sp.y, sp.dist, sp.on);
+        }
+        fx.prune(keep);
         if (me) scene.render(haCameraPose(world, { x: me.x + off.x, y: me.y + off.y, z: me.z + off.z }, yaw, pitch, mySlot), dt);
         if (now - hudAt > 100) {
           hudAt = now;
@@ -299,7 +365,11 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
   return (
     <div className="hx" style={{ position: 'fixed', inset: 0, background: '#0a1020' }}>
       <canvas ref={cv} style={{ width: '100%', height: '100%', display: 'block' }} />
+      <div className="hx-fx" ref={fxEl} />
+      {touch && <HeroTouch ctl={touchCtl} color={heroInfoOf(mySlot).color} names={heroInfoOf(mySlot).abilities.map((a) => a.name) as [string, string, string]} onMenu={() => menuSink.current(true)} onBoard={(on) => boardSink.current(on)} />}
+      <div className="hx-rotate"><i /><b>Gire o aparelho</b><span>A Arena de Heróis se joga com o celular deitado.</span></div>
       <HeroHud
+        touch={touch}
         mySlot={mySlot}
         code={snap?.code ?? ''}
         names={names}
@@ -316,6 +386,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
           onResume={resume}
           onLeave={leave}
           code={snap?.code ?? ''}
+          color={heroInfoOf(mySlot).color}
         />
       )}
     </div>

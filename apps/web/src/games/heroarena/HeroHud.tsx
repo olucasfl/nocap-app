@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { haKit } from '@nocap/games/heroarena';
 import { heroInfoOf } from './heroInfo';
+import { kitOfSlot } from './HeroGear';
 
 /** O que o HUD mostra, atualizado umas 10 vezes por segundo pelo laço da partida. */
 export interface HudData {
@@ -29,8 +30,20 @@ interface Props {
   names: Map<number, string>;
   data: HudData;
   perf: boolean;
+  touch: boolean;
   showBoard: boolean;
   onMenu: () => void;
+}
+
+/** Ícone de cada poder (SVG simples, na cor do herói): dano, defesa e movimento. */
+function Icon({ kind }: { kind: 'Q' | 'E' | 'Shift' }) {
+  return (
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="square" aria-hidden>
+      {kind === 'Q' && <path d="M13 2 5 14h6l-1 8 9-13h-6z" />}
+      {kind === 'E' && <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z" />}
+      {kind === 'Shift' && <path d="M3 12h14m-5-6 6 6-6 6M20 5v14" />}
+    </svg>
+  );
 }
 
 function Card({ k, name, ticks, total, color, on }: { k: 'Q' | 'E' | 'Shift'; name: string; ticks: number; total: number; color: string; on: boolean }) {
@@ -46,24 +59,24 @@ function Card({ k, name, ticks, total, color, on }: { k: 'Q' | 'E' | 'Shift'; na
       key={flash}
       className={`hx-card${ready ? ' ready' : ''}${on ? ' on' : ''}${flash ? ' flash' : ''}`}
       style={{ ['--c' as string]: color }}
+      title={name}
     >
       <div className="cd" style={{ transform: `scaleY(${ready ? 0 : Math.min(1, ticks / total)})`, transition: 'transform 110ms linear' }} />
-      <i className="gl" />
-      <div style={{ position: 'relative' }}>
-        <span className="k">{k}</span>
-        <span className="n">{name}</span>
-        <div className="st">{ready ? 'pronto' : `${(ticks / 60).toFixed(1)} s`}</div>
-      </div>
+      <div className="ic"><Icon kind={k} /></div>
+      {!ready && <span className="num">{Math.ceil(ticks / 60)}</span>}
+      <span className="k">{k === 'Shift' ? 'SHIFT' : k}</span>
+      <span className="n">{name}</span>
     </div>
   );
 }
 
 /** HUD da Arena de Heróis: placa do herói com vida, poderes com recarga, mira, aviso de dano e placar (TAB). */
-export function HeroHud({ mySlot, code, names, data, perf, showBoard, onMenu }: Props) {
+export function HeroHud({ mySlot, code, names, data, perf, touch, showBoard, onMenu }: Props) {
   const info = heroInfoOf(mySlot);
-  const kit = haKit(mySlot).abilities;
+  const kit = haKit(kitOfSlot(mySlot)).abilities;
   const dead = data.hp <= 0;
-  const frac = Math.max(0, Math.min(1, data.hp / haKit(mySlot).hp));
+  const maxHp = haKit(kitOfSlot(mySlot)).hp;
+  const frac = Math.max(0, Math.min(1, data.hp / maxHp));
 
   // clarão vermelho quando a vida cai: liga na hora e desliga no quadro seguinte (o CSS faz o desvanecer)
   const [hit, setHit] = useState(false);
@@ -82,28 +95,36 @@ export function HeroHud({ mySlot, code, names, data, perf, showBoard, onMenu }: 
   const board = [...data.board].sort((a, b) => b.kills - a.kills || a.slot - b.slot);
 
   return (
-    <div className="hx-hud" style={{ ['--c' as string]: info.color }}>
+    <div className={`hx-hud${touch ? ' touch' : ''}`} style={{ ['--c' as string]: info.color }}>
       <div className={`hx-hit${hit ? ' on' : ''}`} />
       {!dead && frac <= 0.3 && <div className="hx-low" />}
 
-      <div className="hx-plate">
-        <div className="top">
-          <span className="who">{info.name}</span>
-          <span className="hp">{Math.max(0, Math.round(data.hp))}</span>
-        </div>
-        <div className={`hx-bar${frac <= 0.3 ? ' low' : ''}`}>
-          <i className="trail" style={{ transform: `scaleX(${frac})` }} />
-          <i className="now" style={{ transform: `scaleX(${frac})` }} />
-        </div>
-        <div className="sub">
-          <span>Abates <b>{data.kills}</b></span>
-          {data.guard && <span style={{ color: info.color }}>Guarda ativa</span>}
+      <div className={`hx-plate${data.guard ? ' guard' : ''}`}>
+        <div className="face" aria-hidden>{info.name.slice(0, 1)}</div>
+        <div className="body">
+          <div className="top">
+            <span className="who">{info.name}</span>
+            <span className="cls">{info.role}</span>
+            <span className="hp">{Math.max(0, Math.round(data.hp))}<small>/{maxHp}</small></span>
+          </div>
+          <div className={`hx-bar${frac <= 0.3 ? ' low' : ''}`}>
+            <i className="trail" style={{ transform: `scaleX(${frac})` }} />
+            <i className="now" style={{ transform: `scaleX(${frac})` }} />
+            <b className="seg" />
+          </div>
+          <div className="sub">
+            <span>Abates <b>{data.kills}</b></span>
+            {data.guard && <span className="gd">Defesa ativa</span>}
+          </div>
         </div>
       </div>
 
       <div className="hx-top-r">
-        Sala <b>{code}</b>
-        <div>Segure TAB para o placar</div>
+        <div className="chips">
+          <span className="chip"><kbd>TAB</kbd> placar</span>
+          <button type="button" className="chip btn" onClick={onMenu}><kbd>ESC</kbd> menu</button>
+        </div>
+        <div className="room">Sala <b>{code}</b></div>
         {perf && (
           <div className="hx-perf">
             ping {Math.round(data.ping)} ms · erro {(data.err * 100).toFixed(1)} cm (pior {(data.worst * 100).toFixed(0)}) · fila {data.pending}
@@ -111,15 +132,15 @@ export function HeroHud({ mySlot, code, names, data, perf, showBoard, onMenu }: 
         )}
       </div>
 
-      {!dead && <div className="hx-cross" />}
+      {!dead && <div className="hx-cross"><i /><i /><i /><i /></div>}
 
-      <div className="hx-abil" style={{ ['--c' as string]: info.color }}>
+      {!touch && <div className="hx-abil" style={{ ['--c' as string]: info.color }}>
         <Card k="Q" name={kit[0].name} ticks={data.cd[0]} total={kit[0].cd} color={info.color} on={false} />
         <Card k="E" name={kit[1].name} ticks={data.cd[1]} total={kit[1].cd} color={info.color} on={data.guard} />
         <Card k="Shift" name={kit[2].name} ticks={data.cd[2]} total={kit[2].cd} color={info.color} on={false} />
-      </div>
+      </div>}
 
-      {!data.locked && !dead && <div className="hx-hint">Clique para jogar</div>}
+      {!data.locked && !dead && !touch && <div className="hx-hint">Clique na tela para jogar</div>}
 
       {dead && (
         <div className="hx-dead">
@@ -149,7 +170,6 @@ export function HeroHud({ mySlot, code, names, data, perf, showBoard, onMenu }: 
         </div>
       )}
 
-      <button type="button" className="hx-menu-btn" onClick={onMenu}>Menu · Esc</button>
     </div>
   );
 }
