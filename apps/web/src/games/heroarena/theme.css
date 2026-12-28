@@ -340,3 +340,9 @@
 .hx-feed .row.mine { border-left-color: var(--hx-gold); }
 @keyframes hx-feedout { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 .hx-hud.touch ~ .hx-fx .hx-feed, .hx-fx .hx-feed { top: calc(var(--hx-safe-t, 14px) + 6px); }
+
+/* opções do HUD: tamanho e opacidade (transform e opacity, sem animar) */
+.hx-plate, .hx-abil { opacity: var(--ho, 1); }
+.hx-plate { transform: scale(var(--hs, 1)); transform-origin: left bottom; }
+.hx-abil { transform: scale(var(--hs, 1)); transform-origin: right bottom; }
+.hx-hud.touch .hx-plate { transform-origin: left top; }

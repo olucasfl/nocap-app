@@ -74,6 +74,14 @@ export function HeroPauseMenu({ quality, onQuality, onResume, onLeave, code, col
               </div>
             </div>
             <div className="hx-field">
+              <label htmlFor="hx-hs">Tamanho do HUD <em>{Math.round(s.hudScale * 100)}%</em></label>
+              <input id="hx-hs" type="range" min={0.8} max={1.3} step={0.05} value={s.hudScale} onChange={(e) => setHeroSettings({ hudScale: Number(e.target.value) })} />
+            </div>
+            <div className="hx-field">
+              <label htmlFor="hx-ho">Opacidade do HUD <em>{Math.round(s.hudOpacity * 100)}%</em></label>
+              <input id="hx-ho" type="range" min={0.5} max={1} step={0.05} value={s.hudOpacity} onChange={(e) => setHeroSettings({ hudOpacity: Number(e.target.value) })} />
+            </div>
+            <div className="hx-field">
               <div className="lb">Tremor ao tomar dano</div>
               <div className="hx-seg">
                 <button type="button" aria-pressed={s.shake} onClick={() => setHeroSettings({ shake: true })}>Ligado</button>

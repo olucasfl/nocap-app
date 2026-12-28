@@ -78,6 +78,7 @@ export class HeroModel {
   barOn = false;
   private readonly bodyMats: THREE.MeshStandardMaterial[] = [];
   private flashK = 0;
+  private freeze = 0;
   private readonly cloths: HeroCloth[] = [];
   private readonly kind: HeroKind;
 
@@ -190,6 +191,7 @@ export class HeroModel {
   /** Clarão branco no corpo quando toma dano (some em ~0,2 s). */
   flash(): void {
     this.flashK = 1;
+    this.freeze = 0.07; // pausa curta no golpe: dá peso ao acerto
   }
 
   faceCamera(cam: THREE.Camera): void {
@@ -228,8 +230,10 @@ export class HeroModel {
     }
     this.roleNow = role;
     this.lastAct = i.act;
-    this.mixer.update(dt);
-    for (const c of this.cloths) c.update(dt);
+    this.freeze = Math.max(0, this.freeze - dt);
+    const mdt = this.freeze > 0 ? 0 : dt;
+    this.mixer.update(mdt);
+    for (const c of this.cloths) c.update(mdt === 0 ? 0.0001 : dt);
     // o brilho (reator, visor, raios) pulsa devagar
     this.pulse += dt * 3;
     const glowK = 1.3 + Math.sin(this.pulse) * 0.5;

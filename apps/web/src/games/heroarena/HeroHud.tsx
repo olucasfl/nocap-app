@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { haKit } from '@nocap/games/heroarena';
 import { heroInfoOf } from './heroInfo';
 import { kitOfSlot } from './HeroGear';
+import { useHeroSettings } from './settings';
 
 /** O que o HUD mostra, atualizado umas 10 vezes por segundo pelo laço da partida. */
 export interface HudData {
@@ -73,6 +74,7 @@ function Card({ k, name, ticks, total, color, on }: { k: 'Q' | 'E' | 'Shift'; na
 /** HUD da Arena de Heróis: placa do herói com vida, poderes com recarga, mira, aviso de dano e placar (TAB). */
 export function HeroHud({ mySlot, code, names, data, perf, touch, showBoard, onMenu }: Props) {
   const info = heroInfoOf(mySlot);
+  const st = useHeroSettings();
   const kit = haKit(kitOfSlot(mySlot)).abilities;
   const dead = data.hp <= 0;
   const maxHp = haKit(kitOfSlot(mySlot)).hp;
@@ -95,7 +97,7 @@ export function HeroHud({ mySlot, code, names, data, perf, touch, showBoard, onM
   const board = [...data.board].sort((a, b) => b.kills - a.kills || a.slot - b.slot);
 
   return (
-    <div className={`hx-hud${touch ? ' touch' : ''}`} style={{ ['--c' as string]: info.color }}>
+    <div className={`hx-hud${touch ? ' touch' : ''}`} style={{ ['--c' as string]: info.color, ['--hs' as string]: st.hudScale, ['--ho' as string]: st.hudOpacity }}>
       <div className={`hx-hit${hit ? ' on' : ''}`} />
       {!dead && frac <= 0.3 && <div className="hx-low" />}
 

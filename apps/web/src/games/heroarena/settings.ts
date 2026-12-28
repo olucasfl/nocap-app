@@ -11,10 +11,13 @@ export interface HeroSettings {
   perf: boolean;
   /** Vibração da tela (balanço) ao tomar dano. */
   shake: boolean;
+  /** Tamanho (0,8 a 1,3) e opacidade (0,5 a 1) do HUD. */
+  hudScale: number;
+  hudOpacity: number;
 }
 
 const KEY = 'nocap.heroarena.settings';
-const DEFAULTS: HeroSettings = { sens: 1, invertY: false, fov: 65, perf: false, shake: true };
+const DEFAULTS: HeroSettings = { sens: 1, invertY: false, fov: 65, perf: false, shake: true, hudScale: 1, hudOpacity: 1 };
 
 function read(): HeroSettings {
   try {
@@ -27,6 +30,8 @@ function read(): HeroSettings {
       fov: clamp(Number(v.fov ?? DEFAULTS.fov), 55, 95),
       perf: v.perf === true,
       shake: v.shake !== false,
+      hudScale: clamp(Number(v.hudScale ?? 1), 0.8, 1.3),
+      hudOpacity: clamp(Number(v.hudOpacity ?? 1), 0.5, 1),
     };
   } catch {
     return DEFAULTS;
