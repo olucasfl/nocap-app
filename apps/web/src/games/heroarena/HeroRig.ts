@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import { HA_ACT, HA_COMBAT, HA_BODY, type HaAct } from '@nocap/games/heroarena';
 
+/** Qualquer coisa que a cena possa desenhar como herói: o `HeroRig` (cubos, provisório) ou o `HeroModel` (.glb). */
+export interface HeroAvatar {
+  readonly root: THREE.Group;
+  update(dt: number, i: RigIn): void;
+  faceCamera(cam: THREE.Camera): void;
+  dispose(): void;
+}
+
 /** O que a animação precisa saber de um herói a cada quadro. */
 export interface RigIn {
   /** Velocidade horizontal (m/s) e vertical. */
@@ -41,7 +49,7 @@ function part(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Mate
  *
  * O herói olha para -Z; `root` fica nos pés e quem usa gira `root.rotation.y` para o yaw.
  */
-export class HeroRig {
+export class HeroRig implements HeroAvatar {
   readonly root = new THREE.Group();
   private readonly lean = new THREE.Group();
   private readonly hips: THREE.Group;

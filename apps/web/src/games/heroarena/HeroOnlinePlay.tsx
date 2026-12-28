@@ -1,10 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   HA_ACT, HA_COMBAT, HA_DT, HaPredictor, HaWorld, haCameraPose, haInit, haLoadArena,
   type HaAct, type HaInput, type HaPlayerState, type HaPropState,
 } from '@nocap/games/heroarena';
 import { currentRtt, sendRoomQuiet, subscribeRoom } from '@/lib/rooms';
-import { HeroScene } from './HeroScene';
+import { HeroScene, readHeroQuality, type HeroQuality } from './HeroScene';
 
 /** Quadro do servidor (`has`): ver `HaFrameMsg` na sala. */
 interface Frame { t: number; ack: number; p: number[][]; r: number[][]; at: number }
@@ -46,6 +46,8 @@ function bracket(frames: Frame[], at: number): { a: Frame; b: Frame; k: number }
 export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const hud = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<HeroScene | null>(null);
+  const [quality, setQuality] = useState<HeroQuality>(readHeroQuality);
 
   useEffect(() => {
     const canvas = cv.current;
@@ -59,6 +61,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       const world = new HaWorld({ direct: true });
       haLoadArena(world, false);
       const scene = new HeroScene(canvas);
+      sceneRef.current = scene;
       let predictor: HaPredictor | null = null;
       const frames: Frame[] = [];
       let off = { x: 0, y: 0, z: 0 };
@@ -231,6 +234,21 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
         <div>ARENA DE HERÓIS (teste online)</div>
         <div>W A S D andar · Espaço pular · clique (ou F) soca · clique no jogo para capturar o mouse</div>
         <div ref={hud} />
+        <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+          {(['baixa', 'media', 'alta'] as const).map((q) => (
+            <button
+              key={q}
+              type="button"
+              onClick={() => { setQuality(q); sceneRef.current?.setQuality(q); }}
+              style={{
+                minHeight: 44, minWidth: 64, padding: '0 10px', font: 'inherit', cursor: 'pointer',
+                background: quality === q ? '#ffd23f' : '#222', color: quality === q ? '#111' : '#fff', border: '2px solid #fff',
+              }}
+            >
+              {q === 'media' ? 'média' : q}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );
