@@ -132,8 +132,15 @@ export default defineConfig(({ mode, command }) => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
           // A prévia de compartilhamento é só para crawlers: não precisa ficar no cache do app.
-          globIgnores: ['og-image.png'],
+          // A cena 3D da Arena de Heróis (Three + Rapier, ~4 MB) passa do limite de 2 MiB do precache: ela entra no cache
+          // na primeira partida (regra abaixo), em vez de pesar na instalação do app.
+          globIgnores: ['og-image.png', 'assets/HeroScene-*.js'],
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/HeroScene-.*\.js$/,
+              handler: 'CacheFirst',
+              options: { cacheName: 'hero-scene', expiration: { maxEntries: 2 } },
+            },
             {
               // Fontes do Google: ficam em cache para o app abrir offline com a cara certa.
               urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,
