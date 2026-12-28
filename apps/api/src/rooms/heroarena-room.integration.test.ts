@@ -51,7 +51,7 @@ const until = async (check: () => boolean, ms = 8000) => {
 };
 
 interface Frame { t: number; ack: number; p: number[][]; r: number[][] }
-interface Snap { game: string; phase: string; hostId: string | null; heroarena?: { roster: { slot: number; id: string }[] } }
+interface Snap { game: string; phase: string; hostId: string | null; heroarena?: { roster: { slot: number; id: string; kit: number }[] } }
 interface Seen { room: ClientRoom; snap: Snap | null; errors: string[]; frames: Frame[] }
 
 function watch(room: ClientRoom): Seen {
@@ -114,7 +114,7 @@ describe('Arena de Heróis online com servidor de verdade', () => {
     const cw = new HaWorld({ direct: true });
     haLoadArena(cw, false);
     cw.addPlayer(anaSlot, { x: first[1]!, y: first[2]!, z: first[3]! }, first[7]);
-    cw.setSpeed(anaSlot, haKit(anaSlot).speed); // a classe do herói muda a corrida: a previsão tem que saber
+    cw.setSpeed(anaSlot, haKit(ana.snap!.heroarena!.roster.find((r) => r.slot === anaSlot)!.kit).speed); // a classe do herói muda a corrida: a previsão tem que saber
     cw.setPlayerState(anaSlot, stateOf(first));
     const pred = new HaPredictor(cw, anaSlot);
 

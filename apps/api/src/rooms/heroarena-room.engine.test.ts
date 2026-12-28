@@ -133,3 +133,23 @@ describe('poderes pela sala', () => {
   });
 });
 
+describe('escolha de herói', () => {
+  it('sem escolha vale a ordem de entrada; a escolha vale na largada e só no lobby', () => {
+    const room = new HeroArenaRoomEngine({ code: 'ABCD', now: () => T0, newSeed: () => 's' });
+    room.join('ana', 'ana');
+    room.join('bia', 'bia');
+    expect(room.kitOf('ana')).toBe(0);
+    expect(room.kitOf('bia')).toBe(1);
+    room.pick('bia', 3);
+    expect(room.kitOf('bia')).toBe(3);
+    expect(() => room.pick('bia', 4)).toThrow();
+    expect(() => room.pick('bia', 'x')).toThrow();
+    expect(() => room.pick('zed', 1)).toThrow();
+    room.setReady('bia', true);
+    room.start('ana');
+    const snap = (room as unknown as { extraSnapshot(): { heroarena: { roster: { id: string; kit: number }[] } } }).extraSnapshot();
+    expect(snap.heroarena.roster.find((r) => r.id === 'bia')!.kit).toBe(3);
+    expect(() => room.pick('bia', 0)).toThrow(); // fora do lobby
+  });
+});
+

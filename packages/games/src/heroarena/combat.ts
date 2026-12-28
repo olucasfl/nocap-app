@@ -1,7 +1,8 @@
 import type { HaPlayerState, HaVec } from './world';
 
 /** Animação que cada aparelho desenha para um herói (vai no quadro, 1 número). */
-export const HA_ACT = { none: 0, punch: 1, hurt: 2, dead: 3, cast: 4 } as const;
+/** `cast` = poder de dano (Q), `castDef` = defesa (E), `castMove` = movimento (Shift): cada um tem animação própria. */
+export const HA_ACT = { none: 0, punch: 1, hurt: 2, dead: 3, cast: 4, castDef: 5, castMove: 6 } as const;
 export type HaAct = (typeof HA_ACT)[keyof typeof HA_ACT];
 
 /**

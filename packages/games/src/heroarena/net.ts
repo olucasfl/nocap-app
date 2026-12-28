@@ -181,7 +181,7 @@ export class HaNetSim {
     s.cdA[idx as 0 | 1 | 2] = def.cd;
     s.castSlot = idx;
     s.castIn = def.windup;
-    s.act = HA_ACT.cast;
+    s.act = idx === 1 ? HA_ACT.castDef : idx === 2 ? HA_ACT.castMove : HA_ACT.cast;
     s.actLeft = HA_CAST_ANIM;
   }
 

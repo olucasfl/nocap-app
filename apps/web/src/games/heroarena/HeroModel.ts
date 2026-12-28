@@ -4,6 +4,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { HA_ACT, HA_BODY, HA_CAST_ANIM, HA_COMBAT } from '@nocap/games/heroarena';
 import type { RigIn } from './HeroRig';
 import { dressHero, heroSuitColor, type Gear, type HeroKind } from './HeroGear';
+import { HeroCloth, type ClothSpec } from './HeroCloth';
 
 /**
  * Manequim e clipes da Universal Animation Library (Quaternius, CC0; ver docs/CREDITS-HEROARENA.md), recortados por
@@ -17,9 +18,24 @@ const CLIP = {
   idle: ['Idle_Loop'], walk: ['Walk_Loop'], run: ['Jog_Fwd_Loop'], jump: ['Jump_Loop'],
   punch: ['Punch_Jab', 'Punch_Cross', 'Melee_Hook', 'Melee_Uppercut'], hurt: ['Hit_Chest', 'Hit_Shoulder_L', 'Hit_Shoulder_R', 'Hit_Head'],
   dead: ['Death01', 'Death02'],
-  cast: ['Spell_Simple_Shoot'],
+  cast: ['Spell_Simple_Shoot'], castDef: ['Sword_Block'], castMove: ['DoubleJump'],
 } as const;
 type Role = keyof typeof CLIP;
+
+/** Animação própria de cada herói para o poder de dano (Q), defesa (E) e movimento (Shift). */
+const CAST_CLIPS: Record<HeroKind, { cast: string; castDef: string; castMove: string }> = {
+  armadura: { cast: 'Spell_Simple_Shoot', castDef: 'Spell_Double_Shoot_Loop', castMove: 'Jump_Start' },
+  tecelao: { cast: 'Spell_Double_Shoot_Loop', castDef: 'Hit_Knockback', castMove: 'DoubleJump' },
+  bastiao: { cast: 'Melee_Uppercut', castDef: 'Sword_Block', castMove: 'Melee_Knee' },
+  estrondo: { cast: 'Melee_Combo', castDef: 'Melee_Hook', castMove: 'DoubleJump' },
+};
+
+/** Panos presos às costas: nome do osso e medidas em metros (a posição de cada ponta vem dos ombros). */
+const CLOTH: Partial<Record<HeroKind, { color: number; emissive?: number; rows: number; cols: number; length: number; width: number; stiff: number; drop: number }>> = {
+  tecelao: { color: 0xff3d81, emissive: 0x551028, rows: 5, cols: 3, length: 0.6, width: 0.12, stiff: 0, drop: 0.02 },
+  bastiao: { color: 0xd9a93a, rows: 4, cols: 5, length: 0.65, width: 0.34, stiff: 1, drop: 0.0 },
+  estrondo: { color: 0xe0a82e, emissive: 0x3a2a05, rows: 7, cols: 6, length: 1.0, width: 0.42, stiff: 0, drop: 0.0 },
+};
 
 export interface HeroAsset { gltf: GLTF; clips: THREE.AnimationClip[] }
 
@@ -62,8 +78,11 @@ export class HeroModel {
   barOn = false;
   private readonly bodyMats: THREE.MeshStandardMaterial[] = [];
   private flashK = 0;
+  private readonly cloths: HeroCloth[] = [];
+  private readonly kind: HeroKind;
 
   constructor(asset: HeroAsset, kind: HeroKind) {
+    this.kind = kind;
     const tint = heroSuitColor(kind);
     const model = cloneSkinned(asset.gltf.scene);
     this.gear = dressHero(model, kind);
@@ -102,11 +121,12 @@ export class HeroModel {
     this.mixer = new THREE.AnimationMixer(model);
     for (const role of Object.keys(CLIP) as Role[]) {
       const names: string[] = [];
-      for (const name of CLIP[role]) {
+      const own = role === 'cast' || role === 'castDef' || role === 'castMove' ? [CAST_CLIPS[kind][role]] : CLIP[role];
+      for (const name of own) {
         const clip = asset.clips.find((c) => c.name === name);
         if (!clip) continue;
         const a = this.mixer.clipAction(clip);
-        if (role === 'punch' || role === 'jump' || role === 'dead' || role === 'hurt' || role === 'cast') {
+        if (role !== 'idle' && role !== 'walk' && role !== 'run') {
           a.setLoop(THREE.LoopOnce, 1);
           a.clampWhenFinished = true;
         }
@@ -116,6 +136,26 @@ export class HeroModel {
       this.roles.set(role, names);
     }
     this.play('idle', 0);
+
+    // pano: preso ao osso das costas, sai da linha dos ombros para baixo
+    const cs = CLOTH[kind];
+    if (cs) {
+      this.root.updateMatrixWorld(true);
+      const back = new THREE.Vector3(0, 0, -1).transformDirection(model.matrixWorld);
+      const wp = (n: string) => new THREE.Vector3().setFromMatrixPosition((model.getObjectByName(n) as THREE.Bone).matrixWorld);
+      const l = wp('clavicle_l'), r = wp('clavicle_r');
+      const mid = l.clone().lerp(r, 0.5);
+      const side = r.clone().sub(l).setY(0).normalize();
+      const bone = model.getObjectByName('spine_03') as THREE.Bone;
+      const anchors: THREE.Vector3[] = [];
+      for (let c = 0; c < cs.cols; c++) {
+        const t = (c / (cs.cols - 1) - 0.5) * cs.width;
+        const w = mid.clone().addScaledVector(side, t).addScaledVector(back, 0.1).add(new THREE.Vector3(0, -cs.drop, 0));
+        anchors.push(bone.worldToLocal(w));
+      }
+      const spec: ClothSpec = { bone: 'spine_03', anchors, rows: cs.rows, length: cs.length, color: cs.color, emissive: cs.emissive, stiff: cs.stiff };
+      this.cloths.push(new HeroCloth(spec, bone, this.root, 1));
+    }
 
     this.bar = new THREE.Group();
     this.bar.position.y = 2.15;
@@ -163,6 +203,8 @@ export class HeroModel {
     if (dead) role = 'dead';
     else if (i.act === HA_ACT.punch) role = 'punch';
     else if (i.act === HA_ACT.cast) role = 'cast';
+    else if (i.act === HA_ACT.castDef) role = 'castDef';
+    else if (i.act === HA_ACT.castMove) role = 'castMove';
     else if (i.act === HA_ACT.hurt) role = 'hurt';
     else if (!i.grounded) role = 'jump';
     else if (i.speed > HA_BODY.run * 0.55) { role = 'run'; speed = Math.max(0.7, i.speed / HA_BODY.run); }
@@ -170,15 +212,15 @@ export class HeroModel {
     else role = 'idle';
 
     if (i.act !== this.lastAct || (role !== this.roleNow && (role === 'jump' || role === 'idle' || role === 'walk' || role === 'run'))) {
-      if (role === 'punch' || role === 'hurt' || role === 'dead' || role === 'cast') {
+      if (role !== 'idle' && role !== 'walk' && role !== 'run' && role !== 'jump') {
         // golpes alternam entre os clipes; cada novo disparo recomeça do início e dura o mesmo que no servidor
         const names = this.roles.get(role) ?? [];
-        const pick = role === 'dead' || role === 'cast' ? 0 : this.picks++;
+        const pick = role === 'punch' || role === 'hurt' ? this.picks++ : 0;
         const a = this.actions.get(names[pick % Math.max(names.length, 1)] ?? '');
         a?.stop();
         const len = a?.getClip().duration ?? 1;
-        const want = role === 'cast' ? HA_CAST_ANIM / 60 : role === 'punch' ? HA_COMBAT.punchAnim / 60 : role === 'hurt' ? HA_COMBAT.hurtAnim / 60 : len;
-        this.play(role, role === 'punch' || role === 'cast' ? 0.05 : 0.08, len / want, pick);
+        const want = role === 'cast' || role === 'castDef' || role === 'castMove' ? HA_CAST_ANIM / 60 : role === 'punch' ? HA_COMBAT.punchAnim / 60 : role === 'hurt' ? HA_COMBAT.hurtAnim / 60 : len;
+        this.play(role, role === 'punch' || role === 'cast' || role === 'castDef' || role === 'castMove' ? 0.05 : 0.08, len / want, pick);
       } else this.play(role, FADE, speed);
     } else if (role === 'run' || role === 'walk') {
       const a = this.actions.get(this.current);
@@ -187,6 +229,7 @@ export class HeroModel {
     this.roleNow = role;
     this.lastAct = i.act;
     this.mixer.update(dt);
+    for (const c of this.cloths) c.update(dt);
     // o brilho (reator, visor, raios) pulsa devagar
     this.pulse += dt * 3;
     const glowK = 1.3 + Math.sin(this.pulse) * 0.5;
@@ -205,6 +248,7 @@ export class HeroModel {
 
   dispose(): void {
     this.mixer.stopAllAction();
+    this.cloths.forEach((c) => c.dispose());
     this.owned.forEach((o) => o.dispose());
   }
 }

@@ -1169,6 +1169,16 @@ export class HeroArenaRoom extends ColorRoom {
       const id = (c.userData as AuthData | undefined)?.id;
       if (id) engine().receive(id, m);
     });
+    this.onMessage('hapick', (c, m) => {
+      const id = (c.userData as AuthData | undefined)?.id;
+      if (!id) return;
+      try {
+        engine().pick(id, m);
+        this.publish();
+      } catch (e) {
+        this.fail(c, e instanceof RoomError ? e : 'Não deu para escolher o herói');
+      }
+    });
     this.onMessage('haend', (c) => {
       const id = (c.userData as AuthData | undefined)?.id;
       if (!id) return;

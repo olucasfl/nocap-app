@@ -1,5 +1,6 @@
 import {
   HA_DT,
+  HA_KITS,
   HA_SPAWNS,
   HaNetSim,
   HaWorld,
@@ -9,6 +10,7 @@ import {
 } from '@nocap/games/heroarena';
 import { ColorRoomEngine, RoomError, type AnySettings, type EngineOptions, type FinalRow } from './color-room.engine';
 
+const HA_KIT_COUNT = HA_KITS.length;
 /** Quantas pessoas cabem (jogam todas: sem bots nesta fase). */
 export const HEROARENA_ROOM_MAX = 8;
 /** Contagem antes de soltar os heróis (ms). */
@@ -62,6 +64,8 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
   private net: HaNetSim | null = null;
   /** Vaga numérica (1 a 8) de cada pessoa: o Rapier e o quadro usam número, a sala usa o id da conta. */
   private readonly slotOf = new Map<string, number>();
+  /** Herói (0 a 3) que cada pessoa escolheu no lobby; sem escolha vale a ordem de entrada. */
+  private readonly picks = new Map<string, number>();
   private startAt = 0;
   private dirty = false;
 
@@ -99,7 +103,7 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
       slot++;
       this.slotOf.set(m.id, slot);
       const sp = HA_SPAWNS[(slot - 1) % HA_SPAWNS.length]!;
-      this.net.join(slot, sp, Math.atan2(-sp.x, sp.z));
+      this.net.join(slot, sp, Math.atan2(-sp.x, sp.z), this.kitOf(m.id));
     }
     this.startAt = this.gnow() + HEROARENA_COUNTDOWN_MS;
     this.phase = 'show';
@@ -108,6 +112,22 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
   }
 
   protected override maybeAdvanceFromPick() {}
+
+  /** O herói de `id`: a escolha dele ou, sem escolha, a ordem de entrada (o primeiro é a Armadura, o segundo o Tecelão...). */
+  kitOf(id: string): number {
+    const p = this.picks.get(id);
+    if (p !== undefined) return p;
+    const order = [...this.members.values()].filter((m) => m.connected).sort((a, b) => a.joinedAt - b.joinedAt);
+    return Math.max(0, order.findIndex((m) => m.id === id)) % HA_KIT_COUNT;
+  }
+
+  /** Escolhe o herói no lobby (0 Armadura, 1 Tecelão, 2 Bastião, 3 Estrondo). */
+  pick(id: string, kit: unknown): void {
+    this.requirePhase('lobby');
+    if (!this.members.has(id)) throw new RoomError('Você não está na sala');
+    if (typeof kit !== 'number' || !Number.isInteger(kit) || kit < 0 || kit >= HA_KIT_COUNT) throw new RoomError('Herói inválido');
+    this.picks.set(id, kit);
+  }
 
   protected override toReveal() {
     this.phase = 'final';
@@ -126,6 +146,7 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
   }
 
   override leave(id: string) {
+    this.picks.delete(id);
     const slot = this.slotOf.get(id);
     if (slot !== undefined && this.net) {
       this.net.leave(slot);
@@ -205,7 +226,8 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
     return {
       heroarena: {
         startAt: this.phase === 'lobby' ? null : this.startAt,
-        roster: [...this.slotOf.entries()].map(([id, slot]) => ({ slot, id, name: this.members.get(id)?.username ?? '' })),
+        roster: [...this.slotOf.entries()].map(([id, slot]) => ({ slot, id, name: this.members.get(id)?.username ?? '', kit: this.kitOf(id) })),
+        picks: [...this.members.values()].filter((m) => m.connected).map((m) => ({ id: m.id, kit: this.kitOf(m.id) })),
         hz: 1000 / STEP_MS,
       },
     };

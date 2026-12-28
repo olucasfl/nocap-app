@@ -207,6 +207,18 @@ export function dressHero(model: THREE.Object3D, kind: HeroKind): Gear {
       along(`calf_${s}`, capsule(0.072, 0.2, dark), `calf_${s}`, `foot_${s}`, 0.5);
       put(`foot_${s}`, sphere(0.055, trim, 1, 0.8, 1.9), rel(`foot_${s}`, 0, -0.005, 0.06));
     });
+    // martelo de pedra na mão direita: cabo, cabeça pesada e cristal que brilha
+    const stone = mat(0x4b4f63, { metal: 0.3, rough: 0.7 });
+    const hand = at('hand_r');
+    put('hand_r', cyl(0.018, 0.018, 0.62, dark), V(hand.x, hand.y + 0.05, hand.z), new THREE.Euler(0, 0, 0));
+    put('hand_r', new THREE.Mesh(geo(new THREE.BoxGeometry(0.2, 0.15, 0.15)), stone), V(hand.x, hand.y + 0.4, hand.z));
+    put('hand_r', cone(0.05, 0.1, glow), V(hand.x, hand.y + 0.52, hand.z));
+    put('hand_r', torus(0.03, 0.01, trim), V(hand.x, hand.y + 0.2, hand.z), new THREE.Euler(SHAPE_FLIP, 0, 0));
+  }
+
+  if (kind === 'tecelao') {
+    // cápsulas de fio nos dois pulsos, onde o fio de seda sai
+    both((s) => put(`hand_${s}`, sphere(0.032, glow, 1, 1, 1.4), rel(`hand_${s}`, 0, -0.06, 0.03)));
   }
 
   return gear;
