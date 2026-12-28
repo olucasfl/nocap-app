@@ -1152,6 +1152,12 @@ a.hz-today:active {
   color: #f2e6c8;
 }
 
+/* Arena de Heróis: aço azul-noite e dourado */
+.hub-card-hero {
+  background: #0d1424;
+  color: #f4f4ef;
+}
+
 /* Mini Golf: gramado escuro, o verde-lima do jogo */
 .hub-card-golf {
   background: #b8f03a;
