@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  HA_ACT, HA_COMBAT, HA_DT, HA_KITS, HaPredictor, HaWorld, haCameraPose, haInit, haLoadArena,
+  HA_ACT, HA_COMBAT, HA_DT, HaPredictor, HaWorld, haCameraPose, haInit, haLoadArena,
   type HaAct, type HaInput, type HaPlayerState, type HaPropState,
 } from '@nocap/games/heroarena';
-import { currentRtt, sendRoomQuiet, subscribeRoom } from '@/lib/rooms';
+import { currentRtt, leaveRoom, sendRoomQuiet, subscribeRoom, useRoom } from '@/lib/rooms';
 import { HeroScene, readHeroQuality, type HeroQuality } from './HeroScene';
+import { HeroHud, EMPTY_HUD, type HudData } from './HeroHud';
+import { HeroPauseMenu } from './HeroPauseMenu';
+import { ensureHeroFonts } from './fonts';
+import { getHeroSettings, useHeroSettings } from './settings';
+import './theme.css';
 
 /** Quadro do servidor (`has`): ver `HaFrameMsg` na sala. */
 interface Frame { t: number; ack: number; p: number[][]; r: number[][]; e?: number[][]; at: number }
@@ -17,8 +22,6 @@ const SNAP_ERR = 1.5;
 const stateOf = (row: number[]): HaPlayerState => ({
   x: row[1]!, y: row[2]!, z: row[3]!, vx: row[4]!, vy: row[5]!, vz: row[6]!, yaw: row[7]!, grounded: row[8] === 1,
 });
-const kitOf = (slot: number) => HA_KITS[slot % HA_KITS.length]!;
-const cdText = (ticks: number) => (ticks <= 0 ? 'pronto' : `${(ticks / 60).toFixed(1)} s`);
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const lerpAngle = (a: number, b: number, k: number) => {
   let d = (b - a) % (Math.PI * 2);
@@ -47,9 +50,35 @@ function bracket(frames: Frame[], at: number): { a: Frame; b: Frame; k: number }
  */
 export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
   const cv = useRef<HTMLCanvasElement>(null);
-  const hud = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HeroScene | null>(null);
   const [quality, setQuality] = useState<HeroQuality>(readHeroQuality);
+  const [hud, setHud] = useState<HudData>(EMPTY_HUD);
+  const [menu, setMenu] = useState(false);
+  const [board, setBoard] = useState(false);
+  const settings = useHeroSettings();
+  const snap = useRoom((s) => s.snapshot);
+  const names = new Map<number, string>();
+  const byId = new Map((snap?.members ?? []).map((m) => [m.id, m.username]));
+  for (const r of snap?.heroarena?.roster ?? []) names.set(r.slot, byId.get(r.id) ?? r.name);
+  // o laço da partida mora num efeito que não se refaz: ele conversa com a tela por estes ganchos
+  const menuRef = useRef(false);
+  const hudSink = useRef<(d: HudData) => void>(() => undefined);
+  const boardSink = useRef<(on: boolean) => void>(() => undefined);
+  const menuSink = useRef<(on: boolean) => void>(() => undefined);
+  hudSink.current = setHud;
+  boardSink.current = setBoard;
+  menuSink.current = (on) => { menuRef.current = on; setMenu(on); };
+  useEffect(() => { ensureHeroFonts(); }, []);
+  useEffect(() => { sceneRef.current?.setFov(settings.fov); }, [settings.fov]);
+
+  const resume = () => {
+    menuSink.current(false);
+    void cv.current?.requestPointerLock();
+  };
+  const leave = () => {
+    if (document.pointerLockElement) document.exitPointerLock();
+    void leaveRoom();
+  };
 
   useEffect(() => {
     const canvas = cv.current;
@@ -64,6 +93,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       haLoadArena(world, false);
       const scene = new HeroScene(canvas);
       sceneRef.current = scene;
+      scene.setFov(getHeroSettings().fov);
       let predictor: HaPredictor | null = null;
       const frames: Frame[] = [];
       let off = { x: 0, y: 0, z: 0 };
@@ -72,7 +102,6 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       let yaw = 0;
       let pitch = 0.25;
       // o que o servidor diz do meu herói (vida, animação, abates) e o soco que desenho já ao apertar
-      const kit = kitOf(mySlot);
       let myHp: number = HA_COMBAT.maxHp;
       let myAct: HaAct = HA_ACT.none;
       let myKills = 0;
@@ -80,6 +109,8 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       let punchCd = 0;
       let myCd: [number, number] = [0, 0];
       let myGuard = false;
+      let hudHp: number = HA_COMBAT.maxHp;
+      let locked = false;
       let lastFx = 0;
 
       const unsub = subscribeRoom('has', (m) => {
@@ -101,7 +132,9 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
           yaw = row[7]!;
           return;
         }
+        const prevHp = myHp;
         myHp = row[9] ?? myHp;
+        if (myHp < prevHp && myHp > 0 && getHeroSettings().shake) scene.shake(Math.min(0.35, 0.08 + (prevHp - myHp) / 120));
         myAct = (row[10] ?? 0) as HaAct;
         myKills = row[11] ?? 0;
         myCd = [row[13] ?? 0, row[14] ?? 0];
@@ -120,6 +153,10 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       let atkQueued = false;
       let abQueued = 0;
       const down = (e: KeyboardEvent) => {
+        if (e.code === 'Tab') { e.preventDefault(); boardSink.current(true); return; }
+        // Esc com o mouse solto abre ou fecha o menu (com o mouse capturado o navegador solta ele e o `pointerlockchange` abre)
+        if (e.code === 'Escape' && !e.repeat && !document.pointerLockElement) { menuSink.current(!menuRef.current); keys.clear(); return; }
+        if (menuRef.current) return;
         keys.add(e.code);
         if (e.code === 'Space') { jumpQueued = true; e.preventDefault(); }
         if (e.code === 'KeyF' && !e.repeat) atkQueued = true;
@@ -129,13 +166,23 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       const mouseDown = (e: MouseEvent) => {
         if (e.button === 0 && document.pointerLockElement === canvas) atkQueued = true;
       };
-      const up = (e: KeyboardEvent) => keys.delete(e.code);
+      const up = (e: KeyboardEvent) => {
+        if (e.code === 'Tab') boardSink.current(false);
+        keys.delete(e.code);
+      };
       const move = (e: MouseEvent) => {
         if (document.pointerLockElement !== canvas) return;
-        yaw -= e.movementX * 0.0025;
-        pitch = Math.min(Math.max(pitch - e.movementY * 0.0025, -1.1), 1.2);
+        const st = getHeroSettings();
+        yaw -= e.movementX * 0.0025 * st.sens;
+        pitch = Math.min(Math.max(pitch - e.movementY * 0.0025 * st.sens * (st.invertY ? -1 : 1), -1.1), 1.2);
       };
-      const lock = () => void canvas.requestPointerLock();
+      const lock = () => { if (!menuRef.current) void canvas.requestPointerLock(); };
+      const onLockChange = () => {
+        locked = document.pointerLockElement === canvas;
+        if (!locked) { keys.clear(); atkQueued = false; menuSink.current(true); }
+        else menuSink.current(false);
+      };
+      document.addEventListener('pointerlockchange', onLockChange);
       addEventListener('keydown', down);
       addEventListener('keyup', up);
       addEventListener('mousemove', move);
@@ -150,6 +197,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
         removeEventListener('keyup', up);
         removeEventListener('mousemove', move);
         canvas.removeEventListener('click', lock);
+        document.removeEventListener('pointerlockchange', onLockChange);
         canvas.removeEventListener('mousedown', mouseDown);
         removeEventListener('resize', onResize);
         scene.dispose();
@@ -223,13 +271,16 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
         }
         scene.keepHeroes(seen);
         if (me) scene.render(haCameraPose(world, { x: me.x + off.x, y: me.y + off.y, z: me.z + off.z }, yaw, pitch, mySlot), dt);
-        if (hud.current && now - hudAt > 250) {
+        if (now - hudAt > 100) {
           hudAt = now;
-          hud.current.textContent =
-            `vida ${Math.max(0, Math.round(myHp))} · abates ${myKills} · ` +
-            `Q ${kit[0]!.name} ${cdText(myCd[0])} · E ${kit[1]!.name} ${cdText(myCd[1])} · ` +
-            `ping ${Math.round(currentRtt())} ms · erro de previsão ${(lastErr * 100).toFixed(1)} cm (pior ${(worstErr * 100).toFixed(0)}) · ` +
-            `pendentes ${predictor?.pendingCount ?? 0}`;
+          hudHp = myHp;
+          const board: HudData['board'] = [];
+          const lastF = frames[frames.length - 1];
+          for (const r of lastF?.p ?? []) board.push({ slot: r[0]!, hp: r[0] === mySlot ? hudHp : r[9] ?? 0, kills: r[11] ?? 0 });
+          hudSink.current({
+            hp: myHp, kills: myKills, cd: myCd, guard: myGuard, ping: currentRtt(), err: lastErr, worst: worstErr,
+            pending: predictor?.pendingCount ?? 0, board, locked,
+          });
         }
       };
       raf = requestAnimationFrame(frame);
@@ -243,33 +294,27 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
   }, [mySlot]);
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: '#9fc4e8' }}>
+    <div className="hx" style={{ position: 'fixed', inset: 0, background: '#0a1020' }}>
       <canvas ref={cv} style={{ width: '100%', height: '100%', display: 'block' }} />
-      <div
-        style={{
-          position: 'absolute', left: 12, top: 12, padding: '8px 12px', background: '#111', color: '#fff',
-          font: '600 13px/1.4 system-ui, sans-serif', border: '2px solid #fff',
-        }}
-      >
-        <div>ARENA DE HERÓIS (teste online)</div>
-        <div>W A S D andar · Espaço pular · clique (ou F) soca · Q e E poderes · clique no jogo para capturar o mouse</div>
-        <div ref={hud} />
-        <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-          {(['baixa', 'media', 'alta'] as const).map((q) => (
-            <button
-              key={q}
-              type="button"
-              onClick={() => { setQuality(q); sceneRef.current?.setQuality(q); }}
-              style={{
-                minHeight: 44, minWidth: 64, padding: '0 10px', font: 'inherit', cursor: 'pointer',
-                background: quality === q ? '#ffd23f' : '#222', color: quality === q ? '#111' : '#fff', border: '2px solid #fff',
-              }}
-            >
-              {q === 'media' ? 'média' : q}
-            </button>
-          ))}
-        </div>
-      </div>
+      <HeroHud
+        mySlot={mySlot}
+        code={snap?.code ?? ''}
+        names={names}
+        data={hud}
+        perf={settings.perf}
+        showBoard={board}
+        onMenu={() => { if (document.pointerLockElement) document.exitPointerLock(); else menuSink.current(true); }}
+      />
+      {menu && (
+        <HeroPauseMenu
+          scene={sceneRef.current}
+          quality={quality}
+          onQuality={(q) => { setQuality(q); sceneRef.current?.setQuality(q); }}
+          onResume={resume}
+          onLeave={leave}
+          code={snap?.code ?? ''}
+        />
+      )}
     </div>
   );
 }

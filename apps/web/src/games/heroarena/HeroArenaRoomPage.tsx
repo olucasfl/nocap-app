@@ -1,20 +1,32 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { CODE_RE, createRoom, joinErrorMessage, joinRoom, leaveRoom, sendRoom, useMeId, useRoom } from '@/lib/rooms';
 import { HeroOnlinePlay } from './HeroOnlinePlay';
+import { ALL_HEROES, heroInfoOf } from './heroInfo';
+import { ensureHeroFonts } from './fonts';
+import './theme.css';
 
-const box: React.CSSProperties = {
-  position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', background: '#14120f', color: '#fff',
-  font: '600 15px/1.5 system-ui, sans-serif',
-};
-const card: React.CSSProperties = { background: '#1a1713', border: '2px solid #fff', padding: 24, minWidth: 320, maxWidth: 420 };
-const btn: React.CSSProperties = {
-  display: 'block', width: '100%', margin: '8px 0', padding: '12px 14px', font: 'inherit', fontWeight: 800,
-  background: '#ff6a2b', color: '#111', border: '2px solid #fff', cursor: 'pointer',
-};
+function HeroCard({ h, me }: { h: (typeof ALL_HEROES)[number]; me?: boolean }) {
+  return (
+    <article className={`hx-hero${me ? ' me' : ''}`} style={{ ['--c' as string]: h.color, ['--d' as string]: h.deep }}>
+      <div className="role">{h.role}</div>
+      <h3>{h.name}</h3>
+      <p>{h.blurb}</p>
+      <ul>
+        {h.abilities.map((a) => (
+          <li key={a.key}>
+            <span className="hx-key">{a.key}</span>
+            <span><b>{a.name}.</b> {a.text}</span>
+          </li>
+        ))}
+      </ul>
+    </article>
+  );
+}
 
 /**
- * Sala online de teste da Arena de Heróis (spec 093, fase 1): cria ou entra numa sala por código, o líder começa e a
- * partida roda no servidor. Ainda sem menu do app: abre direto em `/fox-cap/heroi-sala`.
+ * Menu e sala da Arena de Heróis (spec 093): criar ou entrar por código, ver os heróis, esperar no lobby e começar.
+ * Abre direto em `/fox-cap/heroi-sala`; o tema (fontes e cores) é o da décima quinta exceção do RULES.md.
  */
 export function HeroArenaRoomPage() {
   const snap = useRoom((s) => s.snapshot);
@@ -22,6 +34,8 @@ export function HeroArenaRoomPage() {
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { ensureHeroFonts(); }, []);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -37,46 +51,100 @@ export function HeroArenaRoomPage() {
 
   if (!snap || snap.game !== 'heroarena') {
     return (
-      <div style={box}>
-        <div style={card}>
-          <h1 style={{ margin: '0 0 12px', fontSize: 20 }}>ARENA DE HERÓIS</h1>
-          <button style={btn} disabled={busy} onClick={() => void run(() => createRoom('heroarena'))}>CRIAR SALA</button>
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 4))}
-            placeholder="CÓDIGO"
-            style={{ width: '100%', boxSizing: 'border-box', padding: 12, font: 'inherit', margin: '8px 0' }}
-          />
-          <button style={{ ...btn, background: '#fff' }} disabled={busy || !CODE_RE.test(code)} onClick={() => void run(() => joinRoom(code))}>
-            ENTRAR
-          </button>
-          {err && <p style={{ color: '#ff8a8a' }}>{err}</p>}
+      <div className="hx hx-screen">
+        <div className="hx-wrap">
+          <header>
+            <h1 className="hx-logo">Arena de<span>Heróis</span></h1>
+            <p className="hx-tag">Quatro heróis. Poderes diferentes. Uma arena. Chame os amigos.</p>
+          </header>
+          <div className="hx-row">
+            <section className="hx-box hx-menu" aria-label="Entrar na partida">
+              <h2>Jogar</h2>
+              <button type="button" className="hx-btn block" disabled={busy} onClick={() => void run(() => createRoom('heroarena'))}>Criar sala</button>
+              <div className="hx-sep">OU ENTRE COM O CÓDIGO</div>
+              <input
+                className="hx-input"
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 4))}
+                onKeyDown={(e) => { if (e.key === 'Enter' && CODE_RE.test(code) && !busy) void run(() => joinRoom(code)); }}
+                placeholder="CÓDIGO"
+                aria-label="Código da sala"
+                inputMode="text"
+                autoCapitalize="characters"
+                autoComplete="off"
+              />
+              <button type="button" className="hx-btn alt block" disabled={busy || !CODE_RE.test(code)} onClick={() => void run(() => joinRoom(code))}>Entrar</button>
+              {err && <p className="hx-err" role="alert">{err}</p>}
+              <Link to="/fox-cap/heroi-teste" className="hx-btn alt block" style={{ display: 'grid', placeItems: 'center', textDecoration: 'none' }}>Treinar sozinho</Link>
+            </section>
+            <section className="hx-heroes" aria-label="Os heróis">
+              {ALL_HEROES.map((h) => <HeroCard key={h.kind} h={h} />)}
+            </section>
+          </div>
         </div>
       </div>
     );
   }
 
   const info = snap.heroarena;
-  const me = info?.roster.find((r) => r.id === (snap.me ?? meId));
-  const isHost = snap.hostId === (snap.me ?? meId);
+  const myId = snap.me ?? meId;
+  const me = info?.roster.find((r) => r.id === myId);
+  const isHost = snap.hostId === myId;
 
   if (snap.phase === 'play' && me) return <HeroOnlinePlay mySlot={me.slot} />;
 
+  // no lobby o herói de cada um já é conhecido: a vaga é a ordem de entrada (começando em 1), igual à do servidor
+  const slotOfMember = (i: number) => i + 1;
+  const myIndex = snap.members.findIndex((m) => m.id === myId);
+  const mine = myIndex >= 0 ? heroInfoOf(slotOfMember(myIndex)) : null;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(snap.code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch { /* sem permissão da área de transferência: o código está na tela */ }
+  };
+
   return (
-    <div style={box}>
-      <div style={card}>
-        <h1 style={{ margin: '0 0 4px', fontSize: 20 }}>ARENA DE HERÓIS</h1>
-        <p style={{ margin: '0 0 12px' }}>Sala <b data-testid="ha-code">{snap.code}</b></p>
-        <ul style={{ margin: '0 0 12px', paddingLeft: 18 }}>
-          {snap.members.map((m) => (
-            <li key={m.id}>{m.username}{m.id === snap.hostId ? ' (líder)' : ''}</li>
-          ))}
-        </ul>
-        {snap.phase === 'lobby' && isHost && <button style={btn} onClick={() => sendRoom('start')}>COMEÇAR</button>}
-        {snap.phase === 'lobby' && !isHost && <p>Esperando o líder começar.</p>}
-        {snap.phase === 'show' && <p>Começando...</p>}
-        {snap.phase === 'final' && <p>Sessão encerrada.</p>}
-        <button style={{ ...btn, background: '#fff' }} onClick={() => void leaveRoom()}>SAIR</button>
+    <div className="hx hx-screen">
+      <div className="hx-wrap">
+        <header>
+          <h1 className="hx-logo" style={{ fontSize: 'clamp(26px,5vw,44px)' }}>Arena de Heróis</h1>
+          <div className="hx-code" style={{ marginTop: 10 }}>
+            <span className="hx-tag" style={{ margin: 0 }}>Sala</span>
+            <b data-testid="ha-code">{snap.code}</b>
+            <button type="button" className="hx-btn alt" onClick={() => void copy()}>{copied ? 'Copiado' : 'Copiar'}</button>
+          </div>
+        </header>
+        <div className="hx-row">
+          <section className="hx-box hx-menu" aria-label="Jogadores">
+            <h2>Jogadores ({snap.members.length})</h2>
+            <ul className="hx-roster">
+              {snap.members.map((m, i) => {
+                const h = heroInfoOf(slotOfMember(i));
+                return (
+                  <li key={m.id} style={{ ['--c' as string]: h.color }}>
+                    <span className="nm">{m.username}</span>
+                    {m.id === snap.hostId && <span className="hx-pill">LÍDER</span>}
+                    <span className="hr">{h.name}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="hx-stack" style={{ marginTop: 14 }}>
+              {snap.phase === 'lobby' && isHost && <button type="button" className="hx-btn block" onClick={() => sendRoom('start')}>Começar</button>}
+              {snap.phase === 'lobby' && !isHost && <p className="hx-wait hx-pulse">Esperando o líder começar</p>}
+              {snap.phase === 'show' && <p className="hx-wait hx-pulse">Começando</p>}
+              {snap.phase === 'final' && <p className="hx-wait">Sessão encerrada.</p>}
+              <button type="button" className="hx-btn alt block" onClick={() => void leaveRoom()}>Sair</button>
+            </div>
+          </section>
+          <section className="hx-heroes" aria-label="Seu herói">
+            {mine ? <HeroCard h={mine} me /> : null}
+            {ALL_HEROES.filter((h) => h.kind !== mine?.kind).map((h) => <HeroCard key={h.kind} h={h} />)}
+          </section>
+        </div>
       </div>
     </div>
   );

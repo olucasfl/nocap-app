@@ -12,6 +12,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { HeroRig, type HeroAvatar, type RigIn } from './HeroRig';
 import { HeroModel, loadHeroModel, type HeroAsset } from './HeroModel';
 import { heroGlowColor, heroKindOf, heroTrimColor } from './HeroGear';
+import { decorateArena, makeMaterials, makeSky, worldUV } from './ArenaLook';
 
 /** Qualidade gráfica (spec 093, fase 3). Baixa roda em celular fraco; alta é para computador. */
 export type HeroQuality = 'baixa' | 'media' | 'alta';
@@ -51,6 +52,9 @@ export class HeroScene {
   private quality: HeroQuality = 'media';
   private size = { w: 1, h: 1 };
   private readonly props = new Map<number, THREE.Mesh>();
+  private dress: { update: (t: number) => void } | null = null;
+  private clock = 0;
+  private shakeAmp = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -59,25 +63,28 @@ export class HeroScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    this.scene.background = new THREE.Color(0x9fc4e8);
-    this.scene.fog = new THREE.Fog(0x9fc4e8, 60, 140);
+    // fim de tarde: o céu é uma esfera com degradê; a névoa tem a cor do horizonte para a cidade ao fundo sumir nela
+    this.scene.background = new THREE.Color(0xb98a78);
+    this.scene.fog = new THREE.Fog(0xb98a78, 70, 260);
     const pm = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     pm.dispose();
 
-    const sun = (this.sun = new THREE.DirectionalLight(0xfff1d6, 2.2));
+    const sun = (this.sun = new THREE.DirectionalLight(0xffd9a8, 2.6));
     sun.position.set(-20, 40, 15);
     sun.castShadow = true;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.03;
     const sc = sun.shadow.camera;
     sc.left = sc.bottom = -45; sc.right = sc.top = 45; sc.near = 1; sc.far = 120;
-    this.scene.add(sun, new THREE.HemisphereLight(0xcfe3ff, 0x4a5a3a, 0.7));
+    this.scene.add(sun, new THREE.HemisphereLight(0x9db8ff, 0x3a3f4a, 0.65));
+    this.scene.add(makeSky(sun.position));
 
-    const stone = new THREE.MeshStandardMaterial({ color: 0xb9b2a4, roughness: 0.85 });
-    const ground = new THREE.MeshStandardMaterial({ color: 0x6f8a5a, roughness: 1 });
+    const mats = makeMaterials();
     HA_ARENA_BOXES.forEach((b, i) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(b.h.x * 2, b.h.y * 2, b.h.z * 2), i === 0 ? ground : stone);
+      const geo = new THREE.BoxGeometry(b.h.x * 2, b.h.y * 2, b.h.z * 2);
+      worldUV(geo, new THREE.Vector3(b.c.x, b.c.y, b.c.z), i === 0 ? 4 : 3);
+      const m = new THREE.Mesh(geo, i === 0 ? mats.ground : mats.stone);
       m.position.set(b.c.x, b.c.y, b.c.z);
       if (b.rot) m.quaternion.set(b.rot.x, b.rot.y, b.rot.z, b.rot.w);
       m.castShadow = i > 0;
@@ -85,15 +92,14 @@ export class HeroScene {
       this.scene.add(m);
     });
 
-    const crate = new THREE.MeshStandardMaterial({ color: 0xc8843a, roughness: 0.7 });
-    const car = new THREE.MeshStandardMaterial({ color: 0xd0342c, roughness: 0.35, metalness: 0.6 });
     HA_PROP_SPAWNS.forEach((p, i) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(p.h.x * 2, p.h.y * 2, p.h.z * 2), p.h.z > 1 ? car : crate);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(p.h.x * 2, p.h.y * 2, p.h.z * 2), p.h.z > 1 ? mats.car : mats.crate);
       m.castShadow = m.receiveShadow = true;
       m.position.set(p.c.x, p.c.y, p.c.z);
       this.props.set(1000 + i, m);
       this.scene.add(m);
     });
+    this.dress = decorateArena(this.scene);
 
     this.setQuality(readHeroQuality());
     // o modelo carrega em segundo plano: até chegar (ou se falhar) os heróis usam o esqueleto de cubos
@@ -135,7 +141,7 @@ export class HeroScene {
       const comp = new EffectComposer(this.renderer);
       comp.addPass(new RenderPass(this.scene, this.camera));
       if (c.bloom) {
-        this.bloom = new UnrealBloomPass(new THREE.Vector2(this.size.w, this.size.h), 0.3, 0.5, 1.4);
+        this.bloom = new UnrealBloomPass(new THREE.Vector2(this.size.w, this.size.h), 0.38, 0.55, 1.2);
         comp.addPass(this.bloom);
       }
       comp.addPass(new OutputPass());
@@ -149,6 +155,16 @@ export class HeroScene {
   }
 
   getQuality(): HeroQuality { return this.quality; }
+
+  setFov(deg: number): void {
+    this.camera.fov = deg;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Balança a câmera (dano). `amp` em metros, some sozinho em ~0,3 s. */
+  shake(amp: number): void {
+    this.shakeAmp = Math.max(this.shakeAmp, amp);
+  }
 
   resize(w: number, h: number): void {
     this.size = { w, h };
@@ -273,7 +289,11 @@ export class HeroScene {
   }
 
   render(cam: HaCameraPose, dt = 1 / 60): void {
-    this.camera.position.set(cam.pos.x, cam.pos.y, cam.pos.z);
+    this.clock += dt;
+    this.dress?.update(this.clock);
+    const k = this.shakeAmp;
+    this.shakeAmp = k > 0.002 ? k * Math.exp(-dt * 9) : 0;
+    this.camera.position.set(cam.pos.x + (Math.random() - 0.5) * k, cam.pos.y + (Math.random() - 0.5) * k, cam.pos.z + (Math.random() - 0.5) * k);
     this.camera.lookAt(cam.look.x, cam.look.y, cam.look.z);
     this.camera.updateMatrixWorld();
     for (const [slot, h] of this.heroes) {

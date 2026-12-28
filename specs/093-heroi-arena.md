@@ -65,6 +65,19 @@ Pesquisa (28/12/2026): Babylon.js é mais completo e tem física própria, mas o
 4. Os outros 3 heróis, um por vez.
 5. Duelo, todos contra todos, Livre; telas, sons, ranking (só presets).
 
+## 5.1 Interface e visual (fase 4, 28/12/2026)
+
+Tema próprio (RULES.md, décima quinta exceção): `theme.css` com tokens `--hx-*`, fontes Saira Stencil One e Rajdhani, prefixo de classes `hx-`. Telas:
+
+- **Menu** (`HeroArenaRoomPage`): criar sala, entrar por código, treinar sozinho e os 4 heróis com função e poderes.
+- **Sala (lobby)**: código grande com botão de copiar, jogadores com o herói de cada um (a vaga é a ordem de entrada), líder começa.
+- **HUD** (`HeroHud`): placa do herói com vida (barra com rastro do dano), abates, cartões de Q e E com recarga e brilho ao ficar pronto, mira, clarão vermelho ao tomar dano, aviso de vida baixa, tela de derrota, placar com TAB, ping e erro de previsão só se ligados nas opções.
+- **Menu de pausa** (`HeroPauseMenu`, Esc ou botão Menu): continuar, opções, controles, sair da sala com confirmação. A partida não pausa (é online). Esc com o mouse capturado: o navegador solta o mouse e o `pointerlockchange` abre o menu.
+- **Opções** (`settings.ts`, guardadas no aparelho): qualidade gráfica, sensibilidade, campo de visão, eixo vertical invertido, tremor ao tomar dano, mostrar desempenho.
+- **Cenário** (`ArenaLook`): céu de fim de tarde em shader, concreto e caixas com textura desenhada por código (UV no espaço do mundo), faixas de luz e de perigo nos muros, emblema no chão, cidade ao fundo com janelas acesas, poeira no ar.
+
+Ainda não: controles de toque (a partida é só teclado e mouse), som, escolha do herói no lobby (hoje é a ordem de entrada).
+
 ## 6. Arquivos (fase 0)
 
 - `packages/games/src/heroarena/`: `world.ts` (`HaWorld`), `camera.ts`, `net.ts` (`HaNetSim`, `HaPredictor`), `arena.ts` (cenário de teste), `constants.ts`, testes.
