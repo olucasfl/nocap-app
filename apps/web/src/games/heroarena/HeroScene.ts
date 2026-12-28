@@ -9,9 +9,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HeroRig, type HeroAvatar, type RigIn } from './HeroRig';
-import { HeroModel, loadHeroModel } from './HeroModel';
+import { HeroModel, loadHeroModel, type HeroAsset } from './HeroModel';
 
 /** Qualidade gráfica (spec 093, fase 3). Baixa roda em celular fraco; alta é para computador. */
 export type HeroQuality = 'baixa' | 'media' | 'alta';
@@ -37,7 +36,7 @@ export class HeroScene {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(65, 1, 0.1, 400);
   private readonly heroes = new Map<number, { rig: HeroAvatar; in: RigIn }>();
-  private model: GLTF | null = null;
+  private model: HeroAsset | null = null;
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
   private smaa: SMAAPass | null = null;

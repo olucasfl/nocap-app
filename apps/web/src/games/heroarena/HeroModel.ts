@@ -4,25 +4,37 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { HA_ACT, HA_BODY, HA_COMBAT } from '@nocap/games/heroarena';
 import type { RigIn } from './HeroRig';
 
-/** Modelo de teste (CC0, Tomás Laulhé; ver docs/CREDITS-HEROARENA.md). O modelo final entra trocando só este endereço e os nomes de clipe. */
-export const HERO_MODEL_URL = '/models/heroarena/robot.glb';
+/**
+ * Manequim e clipes da Universal Animation Library (Quaternius, CC0; ver docs/CREDITS-HEROARENA.md), recortados por
+ * `tools/art/slim-ual.mjs`. O clipe amarra nos ossos pelo nome, então os golpes do segundo arquivo tocam no manequim do primeiro.
+ */
+export const HERO_MODEL_URL = '/models/heroarena/hero.glb';
+export const HERO_MOVES_URL = '/models/heroarena/hero-moves.glb';
 
-/** Nomes dos clipes dentro do .glb, por papel. Outro modelo só precisa mapear os seus aqui. */
-const CLIP = { idle: 'Idle', walk: 'Walking', run: 'Running', jump: 'Jump', punch: 'Punch', dead: 'Death' } as const;
+/** Nomes dos clipes, por papel. Outro modelo só precisa mapear os seus aqui. Vários nomes = o servidor alterna entre eles. */
+const CLIP = {
+  idle: ['Idle_Loop'], walk: ['Walk_Loop'], run: ['Jog_Fwd_Loop'], jump: ['Jump_Loop'],
+  punch: ['Punch_Jab', 'Punch_Cross', 'Melee_Hook', 'Melee_Uppercut'], hurt: ['Hit_Chest', 'Hit_Shoulder_L', 'Hit_Shoulder_R', 'Hit_Head'],
+  dead: ['Death01', 'Death02'],
+} as const;
 type Role = keyof typeof CLIP;
 
-let loading: Promise<GLTF> | null = null;
-/** Carrega o .glb uma vez; cada herói faz uma cópia com o próprio esqueleto. */
-export function loadHeroModel(): Promise<GLTF> {
-  return (loading ??= new GLTFLoader().loadAsync(HERO_MODEL_URL));
+export interface HeroAsset { gltf: GLTF; clips: THREE.AnimationClip[] }
+
+let loading: Promise<HeroAsset> | null = null;
+/** Carrega o manequim e os clipes uma vez; cada herói faz uma cópia com o próprio esqueleto. */
+export function loadHeroModel(): Promise<HeroAsset> {
+  return (loading ??= (async () => {
+    const loader = new GLTFLoader();
+    const [gltf, moves] = await Promise.all([loader.loadAsync(HERO_MODEL_URL), loader.loadAsync(HERO_MOVES_URL)]);
+    return { gltf, clips: [...gltf.animations, ...moves.animations] };
+  })());
 }
 
 /** Altura do modelo (m) depois de escalado: bate com a cápsula de 1,8 m do mundo. */
 const TARGET_HEIGHT = 1.8;
 const FADE = 0.16;
-/** Osso da cabeça e a fração da altura total em que ele fica (a cabeça é o último 1/4 do corpo). */
-const HEAD_BONE = 'Head';
-const HEAD_FRACTION = 0.76;
+
 
 /**
  * Herói com modelo de verdade (malha com esqueleto e pesos) tocado por `AnimationMixer`. Mesma interface do `HeroRig`
@@ -32,25 +44,24 @@ const HEAD_FRACTION = 0.76;
 export class HeroModel {
   readonly root = new THREE.Group();
   private readonly mixer: THREE.AnimationMixer;
-  private readonly actions = new Map<Role, THREE.AnimationAction>();
+  private readonly actions = new Map<string, THREE.AnimationAction>();
+  private readonly roles = new Map<Role, string[]>();
+  private picks = 0;
   private readonly bar: THREE.Group;
   private readonly barFill: THREE.Mesh;
   private readonly owned: Array<THREE.BufferGeometry | THREE.Material> = [];
-  private current: Role = 'idle';
+  private current = '';
   private lastAct: number = HA_ACT.none;
+  private roleNow: Role = 'idle';
   private shown = 1;
 
-  constructor(gltf: GLTF, tint: number) {
-    const model = cloneSkinned(gltf.scene);
-    // Escala pela altura: a caixa das malhas com esqueleto engana (inclui pose de ligação e ossos de ponta), então se
-    // mede pelo osso da cabeça (centro da cabeça = ~76% da altura total neste modelo; outro modelo ajusta `HEAD_FRACTION`).
+  constructor(asset: HeroAsset, tint: number) {
+    const model = cloneSkinned(asset.gltf.scene);
+    // O manequim já vem em metros; mesmo assim escala pela altura real para qualquer modelo caber na cápsula.
     model.updateMatrixWorld(true);
-    const headBone = model.getObjectByName(HEAD_BONE);
-    const headY = headBone ? new THREE.Vector3().setFromMatrixPosition(headBone.matrixWorld).y : 0;
-    const feetY = new THREE.Box3().setFromObject(model).min.y;
-    const h = headBone ? (headY - Math.min(feetY, 0)) / HEAD_FRACTION : new THREE.Box3().setFromObject(model, true).getSize(new THREE.Vector3()).y || 1;
+    const box = new THREE.Box3().setFromObject(model, true);
+    const h = box.max.y - box.min.y || TARGET_HEIGHT;
     const k = TARGET_HEIGHT / h;
-    const box = { min: { y: Math.min(feetY, 0) } };
     model.scale.setScalar(k);
     model.position.y = -box.min.y * k;
     // o robô de teste olha para +Z; o mundo usa -Z como frente
@@ -66,8 +77,11 @@ export class HeroModel {
       m.frustumCulled = false; // malha com esqueleto: a caixa de corte não acompanha os ossos
       const src = m.material as THREE.MeshStandardMaterial;
       const mat = src.clone();
-      // cor por vaga: tinge só o que tem cor clara de armadura, preservando olhos e detalhes escuros
-      if (mat.color && mat.color.getHSL({ h: 0, s: 0, l: 0 }).l > 0.35) mat.color.lerp(new THREE.Color(tint), 0.4);
+      // `M_Main` é o corpo do manequim: leva a cor do herói; `M_Joints` (juntas) fica escuro
+      if (src.name === 'M_Main') mat.color.set(tint);
+      else mat.color.multiplyScalar(0.5);
+      mat.metalness = 0.15;
+      mat.roughness = 0.45;
       mat.envMapIntensity = 1.1;
       m.material = mat;
       this.owned.push(mat);
@@ -75,14 +89,19 @@ export class HeroModel {
 
     this.mixer = new THREE.AnimationMixer(model);
     for (const role of Object.keys(CLIP) as Role[]) {
-      const clip = gltf.animations.find((a) => a.name === CLIP[role]);
-      if (!clip) continue;
-      const a = this.mixer.clipAction(clip);
-      if (role === 'punch' || role === 'jump' || role === 'dead') {
-        a.setLoop(THREE.LoopOnce, 1);
-        a.clampWhenFinished = true;
+      const names: string[] = [];
+      for (const name of CLIP[role]) {
+        const clip = asset.clips.find((c) => c.name === name);
+        if (!clip) continue;
+        const a = this.mixer.clipAction(clip);
+        if (role === 'punch' || role === 'jump' || role === 'dead' || role === 'hurt') {
+          a.setLoop(THREE.LoopOnce, 1);
+          a.clampWhenFinished = true;
+        }
+        this.actions.set(name, a);
+        names.push(name);
       }
-      this.actions.set(role, a);
+      this.roles.set(role, names);
     }
     this.play('idle', 0);
 
@@ -102,14 +121,18 @@ export class HeroModel {
     this.root.add(this.bar);
   }
 
-  private play(role: Role, fade = FADE, speed = 1): void {
-    const next = this.actions.get(role);
-    if (!next) return;
+  /** Toca o clipe do papel (se houver vários, `pick` escolhe qual); devolve a ação. */
+  private play(role: Role, fade = FADE, speed = 1, pick = 0): THREE.AnimationAction | null {
+    const names = this.roles.get(role) ?? [];
+    const name = names[pick % Math.max(names.length, 1)];
+    const next = name ? this.actions.get(name) : undefined;
+    if (!next || !name) return null;
     const prev = this.actions.get(this.current);
-    if (prev === next && next.isRunning()) { next.timeScale = speed; return; }
+    if (prev === next && next.isRunning()) { next.timeScale = speed; return next; }
     next.reset().setEffectiveWeight(1).setEffectiveTimeScale(speed).fadeIn(fade).play();
     if (prev && prev !== next) prev.fadeOut(fade);
-    this.current = role;
+    this.current = name;
+    return next;
   }
 
   faceCamera(cam: THREE.Camera): void {
@@ -121,24 +144,29 @@ export class HeroModel {
     let role: Role;
     let speed = 1;
     if (dead) role = 'dead';
-    else if (i.act === HA_ACT.punch) {
-      role = 'punch';
-      // o clipe acompanha o soco do servidor: o golpe acerta na hora em que o dano sai
-      const clip = this.actions.get('punch')?.getClip().duration ?? 1;
-      speed = clip / (HA_COMBAT.punchAnim / 60);
-    } else if (!i.grounded) role = 'jump';
-    else if (i.speed > HA_BODY.run * 0.55) { role = 'run'; speed = Math.max(0.6, i.speed / HA_BODY.run); }
-    else if (i.speed > 0.4) { role = 'walk'; speed = Math.max(0.6, i.speed / 3.2); }
+    else if (i.act === HA_ACT.punch) role = 'punch';
+    else if (i.act === HA_ACT.hurt) role = 'hurt';
+    else if (!i.grounded) role = 'jump';
+    else if (i.speed > HA_BODY.run * 0.55) { role = 'run'; speed = Math.max(0.7, i.speed / HA_BODY.run); }
+    else if (i.speed > 0.4) { role = 'walk'; speed = Math.max(0.6, i.speed / 2.4); }
     else role = 'idle';
 
-    // pulo e soco recomeçam do início a cada novo disparo, em vez de continuarem de onde pararam
-    if (role !== this.current || i.act !== this.lastAct) {
-      if (role === 'punch' || role === 'jump') this.actions.get(role)?.stop();
-      this.play(role, role === 'punch' ? 0.06 : FADE, speed);
+    if (i.act !== this.lastAct || (role !== this.roleNow && (role === 'jump' || role === 'idle' || role === 'walk' || role === 'run'))) {
+      if (role === 'punch' || role === 'hurt' || role === 'dead') {
+        // golpes alternam entre os clipes; cada novo disparo recomeça do início e dura o mesmo que no servidor
+        const names = this.roles.get(role) ?? [];
+        const pick = role === 'dead' ? 0 : this.picks++;
+        const a = this.actions.get(names[pick % Math.max(names.length, 1)] ?? '');
+        a?.stop();
+        const len = a?.getClip().duration ?? 1;
+        const want = role === 'punch' ? HA_COMBAT.punchAnim / 60 : role === 'hurt' ? HA_COMBAT.hurtAnim / 60 : len;
+        this.play(role, role === 'punch' ? 0.05 : 0.08, len / want, pick);
+      } else this.play(role, FADE, speed);
     } else if (role === 'run' || role === 'walk') {
-      const a = this.actions.get(role);
+      const a = this.actions.get(this.current);
       if (a) a.timeScale = speed;
     }
+    this.roleNow = role;
     this.lastAct = i.act;
     this.mixer.update(dt);
 
