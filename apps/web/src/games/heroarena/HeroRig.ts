@@ -5,6 +5,8 @@ import { HA_ACT, HA_COMBAT, HA_BODY, type HaAct } from '@nocap/games/heroarena';
 export interface HeroAvatar {
   readonly root: THREE.Group;
   update(dt: number, i: RigIn): void;
+  /** Clarão ao tomar dano (só o modelo de verdade usa). */
+  flash?(): void;
   faceCamera(cam: THREE.Camera): void;
   dispose(): void;
 }
@@ -222,7 +224,7 @@ export class HeroRig implements HeroAvatar {
     this.barFill.scale.x = Math.max(this.shown, 0.001);
     this.barFill.position.x = -0.43 * (1 - this.shown);
     (this.barFill.material as THREE.MeshBasicMaterial).color.setHex(f > 0.5 ? 0x4cd964 : f > 0.25 ? 0xffd23f : 0xd0342c);
-    this.bar.visible = !dead;
+    this.bar.visible = false; // o HUD desenha a placa em HTML
   }
 
   dispose(): void {

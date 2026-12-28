@@ -3,7 +3,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { HA_ACT, HA_BODY, HA_CAST_ANIM, HA_COMBAT } from '@nocap/games/heroarena';
 import type { RigIn } from './HeroRig';
-import { dressHero, heroKindOf, heroSuitColor, type Gear } from './HeroGear';
+import { dressHero, heroSuitColor, type Gear, type HeroKind } from './HeroGear';
 
 /**
  * Manequim e clipes da Universal Animation Library (Quaternius, CC0; ver docs/CREDITS-HEROARENA.md), recortados por
@@ -58,9 +58,12 @@ export class HeroModel {
   private lastAct: number = HA_ACT.none;
   private roleNow: Role = 'idle';
   private shown = 1;
+  /** Placa de vida 3D em cima da cabeça: desligada na partida (o HUD desenha a placa em HTML). */
+  barOn = false;
+  private readonly bodyMats: THREE.MeshStandardMaterial[] = [];
+  private flashK = 0;
 
-  constructor(asset: HeroAsset, slot: number) {
-    const kind = heroKindOf(slot);
+  constructor(asset: HeroAsset, kind: HeroKind) {
     const tint = heroSuitColor(kind);
     const model = cloneSkinned(asset.gltf.scene);
     this.gear = dressHero(model, kind);
@@ -93,6 +96,7 @@ export class HeroModel {
       mat.envMapIntensity = 1.1;
       m.material = mat;
       this.owned.push(mat);
+      this.bodyMats.push(mat);
     });
 
     this.mixer = new THREE.AnimationMixer(model);
@@ -143,6 +147,11 @@ export class HeroModel {
     return next;
   }
 
+  /** Clarão branco no corpo quando toma dano (some em ~0,2 s). */
+  flash(): void {
+    this.flashK = 1;
+  }
+
   faceCamera(cam: THREE.Camera): void {
     this.bar.quaternion.copy(cam.quaternion).premultiply(this.root.quaternion.clone().invert());
   }
@@ -188,7 +197,10 @@ export class HeroModel {
     this.barFill.scale.x = Math.max(this.shown, 0.001);
     this.barFill.position.x = -0.43 * (1 - this.shown);
     (this.barFill.material as THREE.MeshBasicMaterial).color.setHex(f > 0.5 ? 0x4cd964 : f > 0.25 ? 0xffd23f : 0xd0342c);
-    this.bar.visible = !dead;
+    this.bar.visible = this.barOn && !dead;
+    this.flashK = Math.max(0, this.flashK - dt * 5);
+    const fk = this.flashK * this.flashK * 0.9;
+    for (const m of this.bodyMats) m.emissive.setRGB(fk, fk, fk);
   }
 
   dispose(): void {

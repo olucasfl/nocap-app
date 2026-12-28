@@ -11,7 +11,7 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { HeroRig, type HeroAvatar, type RigIn } from './HeroRig';
 import { HeroModel, loadHeroModel, type HeroAsset } from './HeroModel';
-import { heroGlowColor, heroKindOf, heroTrimColor } from './HeroGear';
+import { heroGlowColor, heroKindOf, heroTrimColor, type HeroKind } from './HeroGear';
 import { decorateArena, makeMaterials, makeSky, worldUV } from './ArenaLook';
 
 /** Qualidade gráfica (spec 093, fase 3). Baixa roda em celular fraco; alta é para computador. */
@@ -37,7 +37,7 @@ export class HeroScene {
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(65, 1, 0.1, 400);
-  private readonly heroes = new Map<number, { rig: HeroAvatar; in: RigIn; bubble: THREE.Mesh | null; guard: boolean }>();
+  private readonly heroes = new Map<number, { rig: HeroAvatar; in: RigIn; bubble: THREE.Mesh | null; guard: boolean; hit: number }>();
   private readonly fx: Array<{ obj: THREE.Mesh; age: number; life: number; grow: number; base: THREE.Vector3 }> = [];
   private readonly fxGeo = {
     cyl: new THREE.CylinderGeometry(1, 1, 1, 12, 1, true),
@@ -45,6 +45,8 @@ export class HeroScene {
     sphere: new THREE.SphereGeometry(1, 20, 14),
   };
   private model: HeroAsset | null = null;
+  /** Qual herói (arte e cor) cada vaga é: vem da sala. Sem aviso, vale a ordem da vaga. */
+  private readonly kinds = new Map<number, HeroKind>();
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
   private smaa: SMAAPass | null = null;
@@ -109,12 +111,46 @@ export class HeroScene {
     );
   }
 
+  kindOf(slot: number): HeroKind {
+    return this.kinds.get(slot) ?? heroKindOf(slot);
+  }
+
+  /** Define qual herói é a vaga (antes de ela aparecer; se já apareceu, é trocado pelo modelo certo). */
+  setKind(slot: number, kind: HeroKind): void {
+    if (this.kinds.get(slot) === kind) return;
+    this.kinds.set(slot, kind);
+    const h = this.heroes.get(slot);
+    if (h) { this.scene.remove(h.rig.root); h.rig.dispose(); this.heroes.delete(slot); }
+  }
+
+  /** Dano em alguém: clarão branco e um tranco no corpo. */
+  hitHero(slot: number): void {
+    const h = this.heroes.get(slot);
+    if (!h) return;
+    h.hit = 1;
+    h.rig.flash?.();
+  }
+
+  /** Onde a cabeça do herói está na tela (px do canvas) e a distância até a câmera; `on` falso = atrás da câmera. */
+  headScreen(slot: number, up = 2.25): { x: number; y: number; dist: number; on: boolean } | null {
+    const h = this.heroes.get(slot);
+    if (!h) return null;
+    return this.project(h.rig.root.position.x, h.rig.root.position.y + up, h.rig.root.position.z);
+  }
+
+  project(x: number, y: number, z: number): { x: number; y: number; dist: number; on: boolean } {
+    const v = new THREE.Vector3(x, y, z);
+    const dist = v.distanceTo(this.camera.position);
+    v.project(this.camera);
+    return { x: (v.x * 0.5 + 0.5) * this.size.w, y: (-v.y * 0.5 + 0.5) * this.size.h, dist, on: v.z < 1 };
+  }
+
   /** Troca os heróis de cubos já na cena pelo modelo, quando ele termina de carregar. */
   private swapToModel(): void {
     if (!this.model) return;
     for (const [slot, h] of this.heroes) {
       if (h.rig instanceof HeroModel) continue;
-      const next = new HeroModel(this.model, slot);
+      const next = new HeroModel(this.model, this.kindOf(slot));
       next.root.position.copy(h.rig.root.position);
       next.root.rotation.copy(h.rig.root.rotation);
       this.scene.remove(h.rig.root);
@@ -178,9 +214,9 @@ export class HeroScene {
 
   private makeHero(slot: number) {
     const color = HERO_COLORS[slot % HERO_COLORS.length]!;
-    const rig: HeroAvatar = this.model ? new HeroModel(this.model, slot) : new HeroRig(color);
+    const rig: HeroAvatar = this.model ? new HeroModel(this.model, this.kindOf(slot)) : new HeroRig(color);
     this.scene.add(rig.root);
-    const h = { rig, in: { speed: 0, vy: 0, grounded: true, act: HA_ACT.none as HaAct, hp: 1 }, bubble: null as THREE.Mesh | null, guard: false };
+    const h = { rig, in: { speed: 0, vy: 0, grounded: true, act: HA_ACT.none as HaAct, hp: 1 }, bubble: null as THREE.Mesh | null, guard: false, hit: 0 };
     this.heroes.set(slot, h);
     return h;
   }
@@ -206,7 +242,7 @@ export class HeroScene {
 
   /** Efeito de poder vindo do servidor (raio, anel, relâmpago, fio). `who` é a vaga de quem lançou (dá a cor). */
   addFx(kind: number, who: number, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): void {
-    const k = heroKindOf(who);
+    const k = this.kindOf(who);
     const color = kind === HA_FX.pull ? heroTrimColor(k) : heroGlowColor(k);
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     let mesh: THREE.Mesh;
@@ -299,10 +335,15 @@ export class HeroScene {
     for (const [slot, h] of this.heroes) {
       h.rig.update(Math.min(dt, 0.05), h.in);
       h.rig.faceCamera(this.camera);
+      if (h.hit > 0) {
+        h.hit = Math.max(0, h.hit - dt * 6);
+        const k = h.hit * h.hit;
+        h.rig.root.scale.set(1 + 0.07 * k, 1 - 0.05 * k, 1 + 0.07 * k);
+      }
       // bolha da guarda: esfera clara em volta do herói enquanto a guarda durar
       if (h.guard && !h.bubble) {
         h.bubble = new THREE.Mesh(this.fxGeo.sphere, new THREE.MeshBasicMaterial({
-          color: heroGlowColor(heroKindOf(slot)), transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending,
+          color: heroGlowColor(this.kindOf(slot)), transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending,
         }));
         h.bubble.scale.set(0.85, 1.1, 0.85);
         h.bubble.position.y = 0.95;

@@ -76,6 +76,8 @@ Tema próprio (RULES.md, décima quinta exceção): `theme.css` com tokens `--hx
 - **Opções** (`settings.ts`, guardadas no aparelho): qualidade gráfica, sensibilidade, campo de visão, eixo vertical invertido, tremor ao tomar dano, mostrar desempenho.
 - **Cenário** (`ArenaLook`): céu de fim de tarde em shader, concreto e caixas com textura desenhada por código (UV no espaço do mundo), faixas de luz e de perigo nos muros, emblema no chão, cidade ao fundo com janelas acesas, poeira no ar.
 
+Direção da próxima rodada de interface e classes: `docs/DESIGN-HEROARENA.md`.
+
 Ainda não: controles de toque (a partida é só teclado e mouse), som, escolha do herói no lobby (hoje é a ordem de entrada).
 
 ## 6. Arquivos (fase 0)
