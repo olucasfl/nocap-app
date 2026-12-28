@@ -3,6 +3,8 @@ import { haKit } from '@nocap/games/heroarena';
 import { heroInfoOf } from './heroInfo';
 import { kitOfSlot } from './HeroGear';
 import { useHeroSettings } from './settings';
+import { heroPortrait } from './HangarStage';
+import { heroKindOf } from './HeroGear';
 
 /** O que o HUD mostra, atualizado umas 10 vezes por segundo pelo laço da partida. */
 export interface HudData {
@@ -76,6 +78,8 @@ export function HeroHud({ mySlot, code, names, data, perf, touch, showBoard, onM
   const info = heroInfoOf(mySlot);
   const st = useHeroSettings();
   const kit = haKit(kitOfSlot(mySlot)).abilities;
+  const [portrait, setPortrait] = useState('');
+  useEffect(() => { let on = true; void heroPortrait(heroKindOf(mySlot)).then((u) => { if (on) setPortrait(u); }); return () => { on = false; }; }, [mySlot]);
   const dead = data.hp <= 0;
   const maxHp = haKit(kitOfSlot(mySlot)).hp;
   const frac = Math.max(0, Math.min(1, data.hp / maxHp));
@@ -102,7 +106,7 @@ export function HeroHud({ mySlot, code, names, data, perf, touch, showBoard, onM
       {!dead && frac <= 0.3 && <div className="hx-low" />}
 
       <div className={`hx-plate${data.guard ? ' guard' : ''}`}>
-        <div className="face" aria-hidden>{info.name.slice(0, 1)}</div>
+        <div className="face" aria-hidden>{portrait ? <img src={portrait} alt="" /> : info.name.slice(0, 1)}</div>
         <div className="body">
           <div className="top">
             <span className="who">{info.name}</span>

@@ -346,3 +346,69 @@
 .hx-plate { transform: scale(var(--hs, 1)); transform-origin: left bottom; }
 .hx-abil { transform: scale(var(--hs, 1)); transform-origin: right bottom; }
 .hx-hud.touch .hx-plate { transform-origin: left top; }
+.hx-plate .face { overflow: hidden; padding: 0; }
+.hx-plate .face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* transição: painel na cor do herói cruza a tela (mesma linguagem do Mini Golf); só transform */
+.hx-wipe { position: absolute; inset: 0; z-index: 40; pointer-events: none; display: grid; place-items: center; background: linear-gradient(100deg, var(--c), color-mix(in srgb, var(--c) 55%, #000)); will-change: transform; }
+.hx-wipe b { font: 400 clamp(40px, 9vw, 110px)/1 'Saira Stencil One', sans-serif; text-transform: uppercase; color: #fff; text-shadow: 0 4px 0 #0006; }
+.hx-wipe.out { position: fixed; animation: hx-wipe-out .85s cubic-bezier(.7, 0, .3, 1) .35s both; }
+.hx-wipe.cross { z-index: 3; animation: hx-wipe-cross .6s cubic-bezier(.7, 0, .3, 1) both; }
+@keyframes hx-wipe-out { from { transform: translateX(0); } to { transform: translateX(105%); } }
+@keyframes hx-wipe-cross { from { transform: translateX(-105%); } 50% { transform: translateX(0); } to { transform: translateX(105%); } }
+@media (prefers-reduced-motion: reduce) { .hx-wipe { animation: none !important; transform: translateX(105%); } }
+
+/* ---- responsivo: nada passa da caixa, em celular em pé, deitado, tablet e PC ---- */
+.hx-screen { overflow-x: hidden; }
+.hx-wrap, .hx-row > *, .hx-box, .hx-hangar > *, .hx-stage { min-width: 0; }
+.hx-box, .hx-hero, .hx-abl, .hx-bars, .hx-tabs, .hx-roster li { overflow-wrap: anywhere; word-break: normal; }
+.hx-box { max-width: 100%; box-sizing: border-box; }
+.hx-hangar { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.hx-abl { list-style: none; margin: 8px 0 0; padding: 12px; display: grid; gap: 10px; background: rgba(8, 13, 26, .7); border: 1px solid var(--hx-line); border-left: 4px solid var(--c); }
+.hx-abl li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: start; font-size: 14px; line-height: 1.25; }
+.hx-abl li .hx-key { justify-self: start; }
+.hx-abl li b { color: var(--hx-ink); font-size: 15px; }
+.hx-abl .tx { color: var(--hx-dim); min-width: 0; }
+.hx-bar { grid-template-columns: minmax(64px, 96px) minmax(0, 1fr) minmax(36px, auto); }
+.hx-bar em { white-space: nowrap; }
+.hx-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.hx-tab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-roster li { min-width: 0; }
+.hx-roster .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 900px) {
+  .hx-row > .hx-menu, .hx-row > .hx-wide { flex: 1 1 100%; }
+  .hx-hangar { grid-template-columns: minmax(0, 1fr); }
+  .hx-stage { min-height: min(320px, 52dvh); }
+}
+@media (max-width: 560px) {
+  .hx-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hx-box { padding: 12px; }
+  .hx-stage .hx-name b { font-size: 28px; }
+  .hx-abl li { grid-template-columns: 52px minmax(0, 1fr); }
+}
+@media (max-height: 460px) and (min-width: 561px) {
+  .hx-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hx-stage { min-height: 230px; }
+  .hx-abl { padding: 8px; gap: 6px; }
+}
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 600px) {
+  .hx-row > .hx-menu { flex: 0 0 210px; }
+  .hx-row > .hx-wide { flex: 1 1 0; }
+  .hx-hangar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hx-stage { min-height: 250px; }
+  .hx-wrap { gap: 10px; }
+  .hx-logo { font-size: 26px; }
+}
+.hx-roster li { overflow-wrap: normal; flex-wrap: wrap; row-gap: 2px; }
+.hx-roster .hx-pill, .hx-roster .hr { white-space: nowrap; }
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 600px) {
+  .hx-row > .hx-menu { flex: 0 0 250px; }
+  .hx-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hx-tab { min-height: 36px; }
+}
+.hx-stage .hx-name, .hx-stage .hx-name * { overflow-wrap: normal; word-break: keep-all; }
+.hx-stage .hx-name b { font-size: clamp(24px, 4.2vw, 48px); white-space: nowrap; }
+.hx-bar em { letter-spacing: 0; padding-right: 2px; overflow: visible; }
+.hx-roster .nm { flex: 1 0 100%; overflow: visible; text-overflow: clip; }
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 600px) { .hx-stage .hx-name b { font-size: 24px; } }
+.hx-bars { padding-right: 8px; }

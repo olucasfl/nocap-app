@@ -37,6 +37,8 @@ export const heroTrimColor = (k: HeroKind): number => PALETTE[k].trim;
 export interface Gear {
   /** Materiais que pulsam (brilho). */
   glow: THREE.MeshStandardMaterial[];
+  /** Chamas dos jatos nas botas (só a Armadura): a cena liga e desliga pelo tamanho. */
+  jets: THREE.Mesh[];
   /** Geometrias e materiais criados aqui, para liberar junto com o herói. */
   owned: Array<THREE.BufferGeometry | THREE.Material>;
 }
@@ -48,7 +50,7 @@ export interface Gear {
  */
 export function dressHero(model: THREE.Object3D, kind: HeroKind): Gear {
   const P = PALETTE[kind];
-  const gear: Gear = { glow: [], owned: [] };
+  const gear: Gear = { glow: [], jets: [], owned: [] };
   model.updateMatrixWorld(true);
 
   const bone = (n: string) => model.getObjectByName(n) as THREE.Bone;
@@ -135,6 +137,13 @@ export function dressHero(model: THREE.Object3D, kind: HeroKind): Gear {
       along(`calf_${s}`, capsule(0.07, 0.2, plate), `calf_${s}`, `foot_${s}`, 0.5);
       put(`foot_${s}`, sphere(0.055, dark, 1, 0.8, 1.9), rel(`foot_${s}`, 0, -0.005, 0.06));
       put(`calf_${s}`, torus(0.075, 0.01, trim), rel(`calf_${s}`, 0, 0.0, 0), new THREE.Euler(SHAPE_FLIP, 0, 0));
+      // bocal do jato na sola e a chama (cone para baixo, nasce com tamanho zero)
+      put(`foot_${s}`, cyl(0.04, 0.05, 0.03, dark), rel(`foot_${s}`, 0, -0.03, 0.03));
+      const flame = put(`foot_${s}`, cone(0.07, 0.42, glow), rel(`foot_${s}`, 0, -0.26, 0.03), new THREE.Euler(Math.PI, 0, 0));
+      flame.castShadow = false;
+      flame.userData.base = flame.scale.clone(); // a escala que o osso exige; o jato só multiplica por cima
+      flame.scale.multiplyScalar(0.001);
+      gear.jets.push(flame);
     });
   }
 

@@ -45,6 +45,7 @@ export function HeroHangar({ kit, onPick, takenBy }: Props) {
     <div className="hx-hangar" style={{ ['--c' as string]: info.color, ['--d' as string]: info.deep }}>
       <div className="hx-stage">
         <canvas ref={cv} aria-label={`Modelo 3D de ${info.name}. Arraste para girar.`} />
+        <div className="hx-wipe cross" key={kit} style={{ ['--c' as string]: info.color }} />
         <div className="hx-name"><small>{info.role}</small><b>{info.name}</b></div>
         <div className="hx-shint">Arraste para girar</div>
       </div>
@@ -62,11 +63,11 @@ export function HeroHangar({ kit, onPick, takenBy }: Props) {
             <div className="hx-bar" key={n}><span>{n}</span><i style={{ ['--v' as string]: v }} /><em>{t}</em></div>
           ))}
         </div>
-        <ul className="hx-hero" style={{ listStyle: 'none', padding: 12, margin: 0, display: 'grid', gap: 8 }}>
+        <ul className="hx-abl">
           {info.abilities.map((a) => (
-            <li key={a.key} style={{ display: 'flex', gap: 10 }}>
+            <li key={a.key}>
               <span className="hx-key">{a.key}</span>
-              <span><b>{a.name}</b><br />{a.text}</span>
+              <span className="tx"><b>{a.name}</b><br />{a.text}</span>
             </li>
           ))}
         </ul>

@@ -105,7 +105,7 @@ export const HA_KITS: HaKit[] = [
     ],
   },
   {
-    id: 'tecelao', role: 'CAÇADOR', hp: 75, speed: 1.25, power: 1.25,
+    id: 'tecelao', role: 'CAÇADOR', hp: 80, speed: 1.25, power: 1.25,
     abilities: [
       ab({ kind: 'pull', name: 'Fio', cd: 180, windup: 10, damage: 8, range: 15, radius: 0.6, knock: 15, knockUp: 3 }),
       ab({ kind: 'evade', name: 'Esquiva', cd: 240, windup: 2, duration: 36, takes: 0, knock: 9, knockUp: 3 }),

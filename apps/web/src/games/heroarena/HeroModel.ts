@@ -79,6 +79,7 @@ export class HeroModel {
   private readonly bodyMats: THREE.MeshStandardMaterial[] = [];
   private flashK = 0;
   private freeze = 0;
+  private jetK = 0;
   private readonly cloths: HeroCloth[] = [];
   private readonly kind: HeroKind;
 
@@ -233,6 +234,13 @@ export class HeroModel {
     this.freeze = Math.max(0, this.freeze - dt);
     const mdt = this.freeze > 0 ? 0 : dt;
     this.mixer.update(mdt);
+    // jatos das botas: acendem no ar e no impulso, com tremor
+    if (this.gear.jets.length) {
+      const on = role === 'castMove' || (!i.grounded && i.vy > -2) ? 1 : 0;
+      this.jetK += (on - this.jetK) * (1 - Math.exp(-14 * dt));
+      const k = Math.max(0.001, this.jetK * (0.85 + Math.random() * 0.3));
+      for (const j of this.gear.jets) j.scale.copy(j.userData.base as THREE.Vector3).multiply(new THREE.Vector3(k, k * 1.2, k));
+    }
     for (const c of this.cloths) c.update(mdt === 0 ? 0.0001 : dt);
     // o brilho (reator, visor, raios) pulsa devagar
     this.pulse += dt * 3;

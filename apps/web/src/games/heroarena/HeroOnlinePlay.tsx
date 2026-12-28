@@ -313,6 +313,12 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
           sendRoomQuiet('hain', [input.seq, input.mx, input.mz, input.yaw, input.jump ? 1 : 0, input.atk ? 1 : 0, input.ab ?? 0]);
         }
         punchCd -= dt * 1000;
+        // setas olham (teclado, acessibilidade e quem joga sem captura de mouse)
+        if (!menuRef.current) {
+          const st = getHeroSettings();
+          yaw += ((keys.has('ArrowLeft') ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0)) * 2.2 * st.sens * dt;
+          pitch = Math.min(Math.max(pitch + ((keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0)) * 1.4 * st.sens * dt, -1.1), 1.2);
+        }
         const decay = Math.exp(-dt * 12);
         off = { x: off.x * decay, y: off.y * decay, z: off.z * decay };
 
@@ -389,6 +395,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
     <div className="hx" style={{ position: 'fixed', inset: 0, background: '#0a1020' }}>
       <canvas ref={cv} style={{ width: '100%', height: '100%', display: 'block' }} />
       <div className="hx-fx" ref={fxEl} />
+      <div className="hx-wipe out" style={{ ['--c' as string]: heroInfoOf(mySlot).color }}><b>{heroInfoOf(mySlot).name}</b></div>
       {touch && <HeroTouch ctl={touchCtl} color={heroInfoOf(mySlot).color} names={heroInfoOf(mySlot).abilities.map((a) => a.name) as [string, string, string]} onMenu={() => menuSink.current(true)} onBoard={(on) => boardSink.current(on)} />}
       <div className="hx-rotate"><i /><b>Gire o aparelho</b><span>A Arena de Heróis se joga com o celular deitado.</span></div>
       <HeroHud

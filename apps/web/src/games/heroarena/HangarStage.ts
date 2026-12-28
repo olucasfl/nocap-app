@@ -154,3 +154,41 @@ export class HangarStage {
 }
 
 export const HANGAR_KINDS = HERO_KINDS;
+
+const portraits = new Map<HeroKind, Promise<string>>();
+
+/** Retrato do herói (rosto e ombros) renderizado uma vez do próprio modelo 3D, para a placa do HUD. */
+export function heroPortrait(kind: HeroKind): Promise<string> {
+  let p = portraits.get(kind);
+  if (!p) {
+    p = (async () => {
+      const asset = await loadHeroModel();
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 160;
+      const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true });
+      r.setSize(160, 160, false);
+      r.toneMapping = THREE.ACESFilmicToneMapping;
+      const scene = new THREE.Scene();
+      scene.add(new THREE.HemisphereLight(0xbfd0ff, 0x1a2036, 1.6));
+      const key = new THREE.DirectionalLight(0xffffff, 3);
+      key.position.set(1.5, 2.5, 3);
+      const rim = new THREE.DirectionalLight(new THREE.Color(heroGlowColor(kind)), 2.2);
+      rim.position.set(-2, 1.5, -2);
+      scene.add(key, rim);
+      const hero = new HeroModel(asset, kind);
+      hero.root.rotation.y = 0.35;
+      scene.add(hero.root);
+      hero.update(0.05, { speed: 0, vy: 0, grounded: true, act: HA_ACT.none, hp: 1 });
+      const cam = new THREE.PerspectiveCamera(22, 1, 0.1, 20);
+      cam.position.set(0, 1.62, 2.1);
+      cam.lookAt(0, 1.56, 0);
+      r.render(scene, cam);
+      const url = cv.toDataURL('image/png');
+      hero.dispose();
+      r.dispose();
+      return url;
+    })();
+    portraits.set(kind, p);
+  }
+  return p;
+}
