@@ -49,6 +49,10 @@ export default defineConfig(({ mode, command }) => {
         // em desenvolvimento o jogo lê o motor direto do código-fonte: nunca fica com o pacote compilado desatualizado
         ...(command === 'serve'
           ? {
+              // o subcaminho vem ANTES: o alias de texto casa por prefixo e `@nocap/games` engoliria `@nocap/games/heroarena`
+              '@nocap/games/heroarena': fileURLToPath(
+                new URL('../../packages/games/src/heroarena/index.ts', import.meta.url),
+              ),
               '@nocap/games': fileURLToPath(
                 new URL('../../packages/games/src/index.ts', import.meta.url),
               ),

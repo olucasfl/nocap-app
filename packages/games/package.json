@@ -12,19 +12,25 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
+    },
+    "./heroarena": {
+      "types": "./dist/heroarena/index.d.ts",
+      "import": "./dist/heroarena/index.js",
+      "require": "./dist/heroarena/index.cjs"
     }
   },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsup src/index.ts --format esm,cjs --dts --clean",
-    "dev": "tsup src/index.ts --format esm,cjs --dts --watch",
+    "build": "tsup src/index.ts src/heroarena/index.ts --format esm,cjs --dts --clean",
+    "dev": "tsup src/index.ts src/heroarena/index.ts --format esm,cjs --dts --watch",
     "test": "vitest run",
     "sim": "vitest run --config vitest.sim.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {
@@ -32,5 +38,12 @@
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "typesVersions": {
+    "*": {
+      "heroarena": [
+        "./dist/heroarena/index.d.ts"
+      ]
+    }
+  }
 }

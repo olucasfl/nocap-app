@@ -164,3 +164,14 @@ Night Hunt, fase 2: `NhWorld` ganhou heróis, mapas, armas e passivos novos, evo
 
 - **Interações entre pessoas (specs 090 e 091):** o motor base (`ColorRoomEngine`) tem lista de tirados (`kick` em qualquer fase), `transferHost`, avisos de sala (`takeNotices`), espectadores (`joinSpectator`, fora do limite de jogadores; `snapshot.spectators` e `spectating`), menções no chat (`mentions`) e a mensagem `typing`; `GolfRoom` e as outras salas herdam. `invites` em lote e os metadados da sala (`game`, `members`, `max`) alimentam o convite. Web: `PlayerCard`, `PeopleList`, `WhyDialog` (`lib/social.ts`), `FriendCallSheets`, `SpectatorRoom`, `RoomPodium` e `RoomGuestPopup` (fim de partida), `lib/recent-players.ts`; perfil em `components/profile/*` com os dados em `user_prefs.data.profile` (`friends/profile.ts` aplica a privacidade).
 - **Operação (spec 092):** `GET /meta` (`commit`, `features`; o site usa `useServerFeature`). CI em `.github/workflows/ci.yml`. Fox GP Arcade: `GpWorld.leadWeight` (peso da liderança, `GP_LEAD_*`, regra da sala `leadWeight`). Erros de entrada: `CODIGO|mensagem` (`lib/room-errors.ts`) e `errorCode` dentro da sala. Push: só na branch `feat/notification`.
+
+## Arena de Heróis (spec 093)
+
+Luta de super-heróis em terceira pessoa, online primeiro. Núcleo puro em `packages/games/src/heroarena`, exposto como `@nocap/games/heroarena` (subcaminho próprio, com `typesVersions` porque a API usa `moduleResolution: node`), para o WebAssembly do Rapier não entrar no pacote dos outros jogos.
+
+- **`HaWorld`** (`world.ts`): mundo Rapier a 60 Hz. Heróis usam o controlador de personagem cinemático (degrau, rampa, parede); o estado deles é pequeno e explícito (`HaPlayerState`) e **nunca relido do Rapier** (f32 contra f64 faz a previsão divergir). Coisas (caixas, carros) são corpos dinâmicos que só o servidor simula. `haInit()` inicia o WASM uma vez por processo. Modo `direct` é o mundo de previsão do aparelho (só cenário fixo, sem `step` de dinâmica).
+- **Rede** (`net.ts`): `HaNetSim` (servidor) consome **uma entrada por herói por tick**, fila de 8, repete a última por 5 ticks se atrasar e devolve `acks`; `HaPredictor` (aparelho) roda o mesmo `movePlayer`, guarda as entradas pendentes e, a cada quadro, volta ao estado do servidor e as refaz (`reconcile` devolve o erro em metros). Só o herói local é previsto; o resto é interpolado.
+- **Câmera** (`camera.ts`): `haCameraPose` por cima do ombro com raio contra o cenário; `haAimDir` é a mira.
+- **Cenário** (`arena.ts`): caixas como dado puro, desenhadas pelo web e usadas de colisor no servidor (desenho e colisão não se separam).
+- Web: `apps/web/src/games/heroarena` (`HeroScene` three, `HeroArenaTestPage` em `/fox-cap/heroi-teste`, offline, teclado e mouse). Falta a sala Colyseus (fase 1).
+
