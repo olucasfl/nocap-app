@@ -25,6 +25,7 @@ describe('haParseInput', () => {
   it('aceita o formato certo e recusa lixo', () => {
     expect(haParseInput([5, 1, 0, 0.5, 1])).toEqual({ seq: 5, mx: 1, mz: 0, yaw: 0.5, jump: true, atk: false, ab: 0 });
     expect(haParseInput([5, 0, 0, 0, 0, 0, 2])?.ab).toBe(2);
+    expect(haParseInput([5, 0, 0, 0, 0, 0, 3])?.ab).toBe(3);
     expect(haParseInput([5, 0, 0, 0, 0, 0, 9])?.ab).toBe(0);
     expect(haParseInput([5, 0, 0, 0, 0, 1])?.atk).toBe(true);
     expect(haParseInput([0, 1, 0, 0, 0])).toBeNull();

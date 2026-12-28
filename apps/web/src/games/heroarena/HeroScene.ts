@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
-  HA_ACT, HA_ARENA_BOXES, HA_COMBAT, HA_FX, HA_PROP_SPAWNS,
+  HA_ACT, HA_ARENA_BOXES, HA_FX, HA_PROP_SPAWNS, haKit,
   type HaAct, type HaCameraPose, type HaPlayerState, type HaPropState,
 } from '@nocap/games/heroarena';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -11,7 +11,7 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { HeroRig, type HeroAvatar, type RigIn } from './HeroRig';
 import { HeroModel, loadHeroModel, type HeroAsset } from './HeroModel';
-import { heroGlowColor, heroKindOf, heroTrimColor, type HeroKind } from './HeroGear';
+import { HERO_KINDS, heroGlowColor, heroKindOf, heroTrimColor, type HeroKind } from './HeroGear';
 import { decorateArena, makeMaterials, makeSky, worldUV } from './ArenaLook';
 
 /** Qualidade gráfica (spec 093, fase 3). Baixa roda em celular fraco; alta é para computador. */
@@ -235,7 +235,7 @@ export class HeroScene {
       h.in.vy = a.vy;
       h.in.grounded = a.grounded;
       h.in.act = a.act ?? HA_ACT.none;
-      h.in.hp = (a.hp ?? HA_COMBAT.maxHp) / HA_COMBAT.maxHp;
+      h.in.hp = Math.min(1, (a.hp ?? 100) / haKit(HERO_KINDS.indexOf(this.kindOf(slot))).hp);
       h.guard = !!a.guard;
     }
   }

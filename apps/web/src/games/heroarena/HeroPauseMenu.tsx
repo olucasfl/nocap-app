@@ -100,8 +100,9 @@ export function HeroPauseMenu({ quality, onQuality, onResume, onLeave, code }: P
               <kbd>Espaço</kbd><span>Pular</span>
               <kbd>Mouse</kbd><span>Olhar em volta</span>
               <kbd>Clique</kbd><span>Soco (ou a tecla F)</span>
-              <kbd>Q</kbd><span>Primeiro poder do herói</span>
-              <kbd>E</kbd><span>Segundo poder do herói</span>
+              <kbd>Q</kbd><span>Poder de dano</span>
+              <kbd>E</kbd><span>Poder de defesa</span>
+              <kbd>Shift</kbd><span>Poder de movimento</span>
               <kbd>Tab</kbd><span>Segure para ver o placar</span>
               <kbd>Esc</kbd><span>Abrir e fechar este menu</span>
             </div>

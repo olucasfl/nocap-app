@@ -1,5 +1,5 @@
 import {
-  HA_ACT, HA_CAST_ANIM, HA_CHEST_Y, HA_COMBAT, HA_EVENT_TICKS, HA_FX, HA_GUARD_TAKES, HA_KITS, haForward, haPunchHits, haRayToPoint,
+  HA_ACT, HA_CAST_ANIM, HA_CHEST_Y, HA_COMBAT, HA_EVENT_TICKS, HA_FX, haKit, haForward, haPunchHits, haRayToPoint,
   type HaAct, type HaEvent, type HaFxKind,
 } from './combat';
 import { HaWorld, type HaInput, type HaPlayerState, type HaSnapshot, type HaVec } from './world';
@@ -45,16 +45,20 @@ interface Slot {
   dead: number;
   // ---- poderes (fase 2b) ----
   kit: number;
-  /** Recarga restante de cada poder (Q, E) e qual está sendo preparado (-1 nenhum) com os ticks que faltam. */
-  cdA: [number, number];
+  /** Vida máxima e multiplicador de dano da classe. */
+  maxHp: number;
+  power: number;
+  /** Recarga restante de cada poder (Q, E, Shift) e qual está sendo preparado (-1 nenhum) com os ticks que faltam. */
+  cdA: [number, number, number];
   castSlot: number;
   castIn: number;
-  /** Ticks de guarda que faltam (dano reduzido). */
+  /** Ticks de guarda que faltam (dano reduzido) e quanto do dano passa. */
   guard: number;
+  guardTakes: number;
 }
 
 /** Estado de combate que vai no quadro. */
-export interface HaCombatView { hp: number; act: HaAct; kills: number; guard: boolean; cd: [number, number] }
+export interface HaCombatView { hp: number; act: HaAct; kills: number; guard: boolean; cd: [number, number, number] }
 
 export interface HaFrame {
   snap: HaSnapshot;
@@ -76,13 +80,15 @@ export class HaNetSim {
 
   constructor(readonly world: HaWorld) {}
 
-  /** `kit` (0 a 3) escolhe os poderes: ver `HA_KITS`. */
-  join(id: number, feet: HaVec, yaw = 0, kit = id % HA_KITS.length): void {
+  /** `kit` (0 a 3) escolhe a classe e os poderes: ver `HA_KITS`. */
+  join(id: number, feet: HaVec, yaw = 0, kit = id % 4): void {
+    const k = haKit(kit);
     this.world.addPlayer(id, feet, yaw);
+    this.world.setSpeed(id, k.speed);
     this.slots.set(id, {
       queue: [], last: null, ack: 0, starved: 0, owed: 0, credit: 0,
-      spawn: { ...feet }, spawnYaw: yaw, hp: HA_COMBAT.maxHp, kills: 0, cd: 0, hitIn: 0, act: HA_ACT.none, actLeft: 0, dead: 0,
-      kit, cdA: [0, 0], castSlot: -1, castIn: 0, guard: 0,
+      spawn: { ...feet }, spawnYaw: yaw, hp: k.hp, kills: 0, cd: 0, hitIn: 0, act: HA_ACT.none, actLeft: 0, dead: 0,
+      kit, maxHp: k.hp, power: k.power, cdA: [0, 0, 0], castSlot: -1, castIn: 0, guard: 0, guardTakes: 1,
     });
   }
 
@@ -148,7 +154,9 @@ export class HaNetSim {
   private hurt(_id: number, att: Slot, tid: number, t: Slot, dmg: number, push: HaVec): void {
     if (t.dead > 0) return;
     this.world.knock(tid, push);
-    t.hp = Math.max(0, t.hp - Math.round(t.guard > 0 ? dmg * HA_GUARD_TAKES : dmg));
+    // a classe de quem bate multiplica o dano; a guarda de quem apanha deixa passar só uma parte
+    const dealt = Math.round(dmg * att.power * (t.guard > 0 ? t.guardTakes : 1));
+    t.hp = Math.max(0, t.hp - dealt);
     if (t.hp === 0) {
       t.dead = HA_COMBAT.respawn;
       t.act = HA_ACT.dead;
@@ -157,7 +165,7 @@ export class HaNetSim {
       t.castIn = 0;
       t.guard = 0;
       att.kills++;
-    } else if (dmg > 0) {
+    } else if (dealt > 0) {
       t.act = HA_ACT.hurt;
       t.actLeft = HA_COMBAT.hurtAnim;
     }
@@ -168,9 +176,9 @@ export class HaNetSim {
   }
 
   private startCast(s: Slot, idx: number): void {
-    const def = HA_KITS[s.kit % HA_KITS.length]?.[idx];
+    const def = haKit(s.kit).abilities[idx];
     if (!def || s.cdA[idx]! > 0) return;
-    s.cdA[idx as 0 | 1] = def.cd;
+    s.cdA[idx as 0 | 1 | 2] = def.cd;
     s.castSlot = idx;
     s.castIn = def.windup;
     s.act = HA_ACT.cast;
@@ -191,12 +199,15 @@ export class HaNetSim {
   /** O poder pedido chegou ao fim da preparação: acontece agora. */
   private resolveCast(id: number, s: Slot): void {
     const att = this.world.playerState(id);
-    const def = HA_KITS[s.kit % HA_KITS.length]?.[s.castSlot];
+    const def = haKit(s.kit).abilities[s.castSlot];
     if (!att || !def || s.dead > 0) return;
     const f = haForward(att.yaw);
     const chest = { x: att.x, y: att.y + HA_CHEST_Y, z: att.z };
     const dir = { x: f.x, y: 0, z: f.z };
     const feet = { x: att.x, y: att.y, z: att.z };
+
+    // qualquer poder com duração põe o herói em guarda (Guarda, Esquiva, Tempestade...)
+    if (def.duration > 0) { s.guard = def.duration; s.guardTakes = def.takes; }
 
     if (def.kind === 'blast' || def.kind === 'pull') {
       // raio reto à frente: o primeiro herói dentro da largura, e sem parede no meio
@@ -220,8 +231,23 @@ export class HaNetSim {
       this.world.knock(id, { x: f.x * def.knock, y: def.knockUp, z: f.z * def.knock });
       this.emit(HA_FX.ring, id, feet, feet);
     } else if (def.kind === 'guard') {
-      s.guard = def.duration;
       this.emit(HA_FX.aura, id, feet, feet);
+    } else if (def.kind === 'evade') {
+      // pulo para trás enquanto fica intocável
+      this.world.knock(id, { x: -f.x * def.knock, y: def.knockUp, z: -f.z * def.knock });
+      this.emit(HA_FX.ring, id, feet, feet);
+    } else if (def.kind === 'charge') {
+      // arrancada e golpe no primeiro herói logo à frente
+      this.world.knock(id, { x: f.x * def.knock, y: def.knockUp * 0.5, z: f.z * def.knock });
+      let best: { tid: number; t: Slot; along: number } | null = null;
+      for (const o of this.others(id)) {
+        const r = haRayToPoint(chest, dir, def.range, { x: o.st.x, y: o.st.y + HA_CHEST_Y, z: o.st.z });
+        if (r.side > def.radius + 0.35 || r.along < 0.1 || (best && r.along >= best.along)) continue;
+        best = { tid: o.tid, t: o.t, along: r.along };
+      }
+      const wall = this.world.rayCast(chest, dir, def.range, id);
+      if (best && (wall === null || wall > best.along - 0.6)) this.hurt(id, s, best.tid, best.t, def.damage, { x: f.x * def.knock, y: def.knockUp, z: f.z * def.knock });
+      this.emit(HA_FX.ring, id, feet, feet);
     } else if (def.kind === 'slam' || def.kind === 'thunder') {
       const c = def.kind === 'thunder' ? { x: att.x + f.x * def.range, y: att.y, z: att.z + f.z * def.range } : feet;
       for (const o of this.others(id)) {
@@ -240,15 +266,16 @@ export class HaNetSim {
     if (s.cd > 0) s.cd--;
     if (s.cdA[0] > 0) s.cdA[0]--;
     if (s.cdA[1] > 0) s.cdA[1]--;
+    if (s.cdA[2] > 0) s.cdA[2]--;
     if (s.guard > 0) s.guard--;
     if (s.hitIn > 0 && --s.hitIn === 0) this.resolvePunch(id, s);
     if (s.castIn > 0 && --s.castIn === 0) this.resolveCast(id, s);
     if (s.dead > 0) {
       if (--s.dead === 0) {
         this.world.setPlayerState(id, { x: s.spawn.x, y: s.spawn.y, z: s.spawn.z, vx: 0, vy: 0, vz: 0, yaw: s.spawnYaw, grounded: false });
-        s.hp = HA_COMBAT.maxHp;
+        s.hp = s.maxHp;
         s.act = HA_ACT.none;
-        s.cdA = [0, 0];
+        s.cdA = [0, 0, 0];
       }
     } else if (s.actLeft > 0 && --s.actLeft === 0) s.act = HA_ACT.none;
   }
@@ -287,7 +314,7 @@ export class HaNetSim {
     // entrada que o servidor já andou e o herói parece pular ~12 cm para trás e para a frente.
     for (const [id, s] of this.slots) acks[id] = s.ack + s.owed;
     const combat: Record<number, HaCombatView> = {};
-    for (const [id, s] of this.slots) combat[id] = { hp: s.hp, act: s.act, kills: s.kills, guard: s.guard > 0, cd: [s.cdA[0], s.cdA[1]] };
+    for (const [id, s] of this.slots) combat[id] = { hp: s.hp, act: s.act, kills: s.kills, guard: s.guard > 0, cd: [s.cdA[0], s.cdA[1], s.cdA[2]] };
     return { snap: this.world.snapshot(), acks, combat, events: [...this.events] };
   }
 }

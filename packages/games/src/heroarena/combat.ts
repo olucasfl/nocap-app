@@ -48,8 +48,8 @@ export function haPunchHits(att: HaPlayerState, tgt: HaPlayerState): boolean {
   return d <= HA_COMBAT.punchRadius + 0.35;
 }
 
-/** Tipos de poder. Cada herói monta o kit com dois deles (spec 093, seção do kit). */
-export type HaAbilityKind = 'blast' | 'dash' | 'leap' | 'pull' | 'slam' | 'guard' | 'thunder';
+/** Tipos de poder (spec 093, seção do kit). */
+export type HaAbilityKind = 'blast' | 'dash' | 'leap' | 'pull' | 'slam' | 'guard' | 'thunder' | 'evade' | 'charge';
 
 export interface HaAbility {
   kind: HaAbilityKind;
@@ -65,36 +65,71 @@ export interface HaAbility {
   /** Empurrão horizontal e vertical (m/s) no alvo (ou impulso em si, nos poderes de movimento). */
   knock: number;
   knockUp: number;
-  /** Quanto tempo dura o efeito de guarda (ticks). */
+  /** Se maior que 0, o poder também põe o herói em guarda por tantos ticks, deixando passar só `takes` do dano (0 a 1). */
   duration: number;
+  takes: number;
 }
 
 const ab = (a: Partial<HaAbility> & Pick<HaAbility, 'kind' | 'name' | 'cd'>): HaAbility =>
-  ({ windup: 10, damage: 0, range: 0, radius: 0, knock: 0, knockUp: 0, duration: 0, ...a });
+  ({ windup: 10, damage: 0, range: 0, radius: 0, knock: 0, knockUp: 0, duration: 0, takes: 0.3, ...a });
+
+/** Posição de cada poder no kit e a tecla que o dispara (`HaInput.ab` = posição + 1). */
+export const HA_SLOT = { attack: 0, defense: 1, move: 2 } as const;
 
 /**
- * Kit de cada herói, pela vaga mod 4 (a mesma conta do visual no navegador):
- * 0 Armadura, 1 Tecelão, 2 Bastião, 3 Estrondo. Índice 0 = tecla Q, 1 = tecla E.
- * Todos são originais; os nomes e os números são de jogo, para ajustar jogando.
+ * Classe de um herói: números que mudam o jeito de jogar. `speed` multiplica a corrida, `power` multiplica todo dano
+ * que o herói causa. Números de jogo, para ajustar jogando.
  */
-export const HA_KITS: HaAbility[][] = [
-  [
-    ab({ kind: 'blast', name: 'Rajada', cd: 150, windup: 12, damage: 20, range: 22, radius: 0.55, knock: 9, knockUp: 3 }),
-    ab({ kind: 'dash', name: 'Impulso', cd: 210, windup: 4, knock: 17, knockUp: 1.5 }),
-  ],
-  [
-    ab({ kind: 'pull', name: 'Fio', cd: 180, windup: 10, damage: 6, range: 15, radius: 0.6, knock: 15, knockUp: 3 }),
-    ab({ kind: 'leap', name: 'Salto', cd: 150, windup: 4, knock: 7, knockUp: 12 }),
-  ],
-  [
-    ab({ kind: 'guard', name: 'Guarda', cd: 360, windup: 4, duration: 150 }),
-    ab({ kind: 'slam', name: 'Impacto', cd: 240, windup: 14, damage: 16, radius: 3.4, knock: 10, knockUp: 6 }),
-  ],
-  [
-    ab({ kind: 'thunder', name: 'Trovão', cd: 240, windup: 18, damage: 24, range: 7, radius: 3, knock: 4, knockUp: 9 }),
-    ab({ kind: 'dash', name: 'Investida', cd: 180, windup: 4, knock: 15, knockUp: 1 }),
-  ],
+export interface HaKit {
+  id: 'armadura' | 'tecelao' | 'bastiao' | 'estrondo';
+  role: string;
+  hp: number;
+  speed: number;
+  power: number;
+  /** [dano (Q), defesa (E), movimento (Shift)]. */
+  abilities: [HaAbility, HaAbility, HaAbility];
+}
+
+/**
+ * Kit de cada herói, pela vaga mod 4 (a mesma conta do visual no navegador). Todos são originais.
+ * Tecelão: rápido e frágil. Estrondo: dano alto, médio de lento. Bastião: aguenta e esmaga. Armadura: atirador constante.
+ */
+export const HA_KITS: HaKit[] = [
+  {
+    id: 'armadura', role: 'ATIRADOR', hp: 100, speed: 1, power: 1,
+    abilities: [
+      ab({ kind: 'blast', name: 'Rajada', cd: 150, windup: 12, damage: 20, range: 22, radius: 0.55, knock: 9, knockUp: 3 }),
+      ab({ kind: 'guard', name: 'Escudo de energia', cd: 300, windup: 4, duration: 110, takes: 0.5 }),
+      ab({ kind: 'dash', name: 'Impulso', cd: 210, windup: 4, knock: 17, knockUp: 1.5 }),
+    ],
+  },
+  {
+    id: 'tecelao', role: 'CAÇADOR', hp: 75, speed: 1.25, power: 1.25,
+    abilities: [
+      ab({ kind: 'pull', name: 'Fio', cd: 180, windup: 10, damage: 8, range: 15, radius: 0.6, knock: 15, knockUp: 3 }),
+      ab({ kind: 'evade', name: 'Esquiva', cd: 240, windup: 2, duration: 36, takes: 0, knock: 9, knockUp: 3 }),
+      ab({ kind: 'leap', name: 'Balanço', cd: 150, windup: 4, knock: 14, knockUp: 10 }),
+    ],
+  },
+  {
+    id: 'bastiao', role: 'TANQUE', hp: 170, speed: 0.85, power: 0.9,
+    abilities: [
+      ab({ kind: 'slam', name: 'Impacto', cd: 240, windup: 14, damage: 16, radius: 3.4, knock: 10, knockUp: 6 }),
+      ab({ kind: 'guard', name: 'Guarda', cd: 360, windup: 4, duration: 150, takes: 0.3 }),
+      ab({ kind: 'charge', name: 'Investida', cd: 210, windup: 6, damage: 14, range: 4, radius: 1.1, knock: 14, knockUp: 3 }),
+    ],
+  },
+  {
+    id: 'estrondo', role: 'TROVÃO', hp: 125, speed: 0.92, power: 1.35,
+    abilities: [
+      ab({ kind: 'thunder', name: 'Trovão', cd: 240, windup: 18, damage: 24, range: 7, radius: 3, knock: 4, knockUp: 9 }),
+      ab({ kind: 'slam', name: 'Tempestade', cd: 300, windup: 8, damage: 6, radius: 4, knock: 14, knockUp: 4, duration: 60, takes: 0.6 }),
+      ab({ kind: 'leap', name: 'Voo', cd: 180, windup: 4, knock: 11, knockUp: 17 }),
+    ],
+  },
 ];
+
+export const haKit = (kit: number): HaKit => HA_KITS[((kit % HA_KITS.length) + HA_KITS.length) % HA_KITS.length]!;
 
 /** Dano que passa quando o herói está na guarda. */
 export const HA_GUARD_TAKES = 0.3;

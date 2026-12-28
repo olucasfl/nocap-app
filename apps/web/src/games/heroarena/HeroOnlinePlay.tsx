@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  HA_ACT, HA_COMBAT, HA_DT, HaPredictor, HaWorld, haCameraPose, haInit, haLoadArena,
+  HA_ACT, HA_COMBAT, HA_DT, haKit, HaPredictor, HaWorld, haCameraPose, haInit, haLoadArena,
   type HaAct, type HaInput, type HaPlayerState, type HaPropState,
 } from '@nocap/games/heroarena';
 import { currentRtt, leaveRoom, sendRoomQuiet, subscribeRoom, useRoom } from '@/lib/rooms';
@@ -102,14 +102,15 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       let yaw = 0;
       let pitch = 0.25;
       // o que o servidor diz do meu herói (vida, animação, abates) e o soco que desenho já ao apertar
-      let myHp: number = HA_COMBAT.maxHp;
+      const myMaxHp = haKit(mySlot).hp;
+      let myHp: number = myMaxHp;
       let myAct: HaAct = HA_ACT.none;
       let myKills = 0;
       let punchUntil = 0;
       let punchCd = 0;
-      let myCd: [number, number] = [0, 0];
+      let myCd: [number, number, number] = [0, 0, 0];
       let myGuard = false;
-      let hudHp: number = HA_COMBAT.maxHp;
+      let hudHp: number = myMaxHp;
       let locked = false;
       let lastFx = 0;
 
@@ -127,6 +128,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
         if (!row) return;
         if (!predictor) {
           world.addPlayer(mySlot, { x: row[1]!, y: row[2]!, z: row[3]! }, row[7]);
+          world.setSpeed(mySlot, haKit(mySlot).speed); // a classe muda a corrida: a previsão usa o mesmo valor do servidor
           world.setPlayerState(mySlot, stateOf(row));
           predictor = new HaPredictor(world, mySlot);
           yaw = row[7]!;
@@ -137,7 +139,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
         if (myHp < prevHp && myHp > 0 && getHeroSettings().shake) scene.shake(Math.min(0.35, 0.08 + (prevHp - myHp) / 120));
         myAct = (row[10] ?? 0) as HaAct;
         myKills = row[11] ?? 0;
-        myCd = [row[13] ?? 0, row[14] ?? 0];
+        myCd = [row[13] ?? 0, row[14] ?? 0, row[15] ?? 0];
         myGuard = row[12] === 1;
         const before = world.playerState(mySlot)!;
         lastErr = predictor.reconcile(stateOf(row), f.ack);
@@ -162,6 +164,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
         if (e.code === 'KeyF' && !e.repeat) atkQueued = true;
         if (e.code === 'KeyQ' && !e.repeat) abQueued = 1;
         if (e.code === 'KeyE' && !e.repeat) abQueued = 2;
+        if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) abQueued = 3;
       };
       const mouseDown = (e: MouseEvent) => {
         if (e.button === 0 && document.pointerLockElement === canvas) atkQueued = true;
@@ -255,7 +258,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
               yaw: lerpAngle(ra[7]!, rb[7]!, br.k),
             }, {
               vx: lerp(ra[4]!, rb[4]!, br.k), vy: lerp(ra[5]!, rb[5]!, br.k), vz: lerp(ra[6]!, rb[6]!, br.k),
-              grounded: rb[8] === 1, act: (rb[10] ?? 0) as HaAct, hp: rb[9] ?? HA_COMBAT.maxHp, guard: rb[12] === 1,
+              grounded: rb[8] === 1, act: (rb[10] ?? 0) as HaAct, hp: rb[9] ?? 100, guard: rb[12] === 1,
             });
             seen.add(slot);
           }

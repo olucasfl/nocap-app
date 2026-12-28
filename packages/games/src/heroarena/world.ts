@@ -22,7 +22,7 @@ export interface HaInput {
   jump: boolean;
   /** Soco apertado neste tick (o servidor decide se acerta; não entra na previsão do movimento). */
   atk?: boolean;
-  /** Poder pedido neste tick: 1 = tecla Q, 2 = tecla E (0 ou ausente = nenhum). */
+  /** Poder pedido neste tick: 1 = Q (dano), 2 = E (defesa), 3 = Shift (movimento) (0 ou ausente = nenhum). */
   ab?: number;
 }
 
@@ -51,6 +51,8 @@ interface Player {
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
   st: HaPlayerState;
+  /** Multiplica a corrida (classe do herói). Servidor e previsão têm que usar o mesmo valor. */
+  speed: number;
 }
 
 export interface HaWorldOptions {
@@ -126,8 +128,14 @@ export class HaWorld {
     );
     const collider = this.world.createCollider(RAPIER.ColliderDesc.capsule(HA_BODY.halfHeight, HA_BODY.radius), body);
     const st: HaPlayerState = { x: feet.x, y: feet.y, z: feet.z, vx: 0, vy: 0, vz: 0, yaw, grounded: false };
-    this.players.set(id, { body, collider, st });
+    this.players.set(id, { body, collider, st, speed: 1 });
     this.sync();
+  }
+
+  /** Velocidade da classe (1 = normal). */
+  setSpeed(id: number, k: number): void {
+    const p = this.players.get(id);
+    if (p) p.speed = k > 0 && Number.isFinite(k) ? k : 1;
   }
 
   removePlayer(id: number): void {
@@ -183,8 +191,8 @@ export class HaWorld {
     // Frente do herói com yaw 0 é -Z (como a câmera do Three); direita é +X.
     const sin = Math.sin(s.yaw);
     const cos = Math.cos(s.yaw);
-    const wx = (mx * cos - mz * sin) * HA_BODY.run;
-    const wz = (-mx * sin - mz * cos) * HA_BODY.run;
+    const wx = (mx * cos - mz * sin) * HA_BODY.run * p.speed;
+    const wz = (-mx * sin - mz * cos) * HA_BODY.run * p.speed;
     const a = (s.grounded ? HA_BODY.groundAccel : HA_BODY.airAccel) * HA_DT;
     s.vx = approach(s.vx, wx, a);
     s.vz = approach(s.vz, wz, a);

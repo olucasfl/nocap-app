@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { HA_COMBAT, HA_KITS } from '@nocap/games/heroarena';
+import { haKit } from '@nocap/games/heroarena';
 import { heroInfoOf } from './heroInfo';
 
 /** O que o HUD mostra, atualizado umas 10 vezes por segundo pelo laço da partida. */
@@ -7,7 +7,7 @@ export interface HudData {
   hp: number;
   kills: number;
   /** Recarga restante dos poderes Q e E, em ticks. */
-  cd: [number, number];
+  cd: [number, number, number];
   guard: boolean;
   ping: number;
   err: number;
@@ -20,7 +20,7 @@ export interface HudData {
 }
 
 export const EMPTY_HUD: HudData = {
-  hp: HA_COMBAT.maxHp, kills: 0, cd: [0, 0], guard: false, ping: 0, err: 0, worst: 0, pending: 0, board: [], locked: false,
+  hp: 100, kills: 0, cd: [0, 0, 0], guard: false, ping: 0, err: 0, worst: 0, pending: 0, board: [], locked: false,
 };
 
 interface Props {
@@ -33,7 +33,7 @@ interface Props {
   onMenu: () => void;
 }
 
-function Card({ k, name, ticks, total, color, on }: { k: 'Q' | 'E'; name: string; ticks: number; total: number; color: string; on: boolean }) {
+function Card({ k, name, ticks, total, color, on }: { k: 'Q' | 'E' | 'Shift'; name: string; ticks: number; total: number; color: string; on: boolean }) {
   const ready = ticks <= 0;
   const [flash, setFlash] = useState(0);
   const was = useRef(ready);
@@ -61,9 +61,9 @@ function Card({ k, name, ticks, total, color, on }: { k: 'Q' | 'E'; name: string
 /** HUD da Arena de Heróis: placa do herói com vida, poderes com recarga, mira, aviso de dano e placar (TAB). */
 export function HeroHud({ mySlot, code, names, data, perf, showBoard, onMenu }: Props) {
   const info = heroInfoOf(mySlot);
-  const kit = HA_KITS[mySlot % HA_KITS.length]!;
+  const kit = haKit(mySlot).abilities;
   const dead = data.hp <= 0;
-  const frac = Math.max(0, Math.min(1, data.hp / HA_COMBAT.maxHp));
+  const frac = Math.max(0, Math.min(1, data.hp / haKit(mySlot).hp));
 
   // clarão vermelho quando a vida cai: liga na hora e desliga no quadro seguinte (o CSS faz o desvanecer)
   const [hit, setHit] = useState(false);
@@ -114,8 +114,9 @@ export function HeroHud({ mySlot, code, names, data, perf, showBoard, onMenu }: 
       {!dead && <div className="hx-cross" />}
 
       <div className="hx-abil" style={{ ['--c' as string]: info.color }}>
-        <Card k="Q" name={kit[0]!.name} ticks={data.cd[0]} total={kit[0]!.cd} color={info.color} on={data.guard && kit[0]!.kind === 'guard'} />
-        <Card k="E" name={kit[1]!.name} ticks={data.cd[1]} total={kit[1]!.cd} color={info.color} on={false} />
+        <Card k="Q" name={kit[0].name} ticks={data.cd[0]} total={kit[0].cd} color={info.color} on={false} />
+        <Card k="E" name={kit[1].name} ticks={data.cd[1]} total={kit[1].cd} color={info.color} on={data.guard} />
+        <Card k="Shift" name={kit[2].name} ticks={data.cd[2]} total={kit[2].cd} color={info.color} on={false} />
       </div>
 
       {!data.locked && !dead && <div className="hx-hint">Clique para jogar</div>}

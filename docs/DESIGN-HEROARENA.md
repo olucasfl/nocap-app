@@ -63,7 +63,7 @@ Três poderes por herói, sempre nesta ordem: **Q = dano**, **E = defesa (ou dan
 
 ## 6. Fases (em ordem)
 
-1. **Classes e 3 poderes** no servidor (`packages/games`): vida, velocidade e dano por herói, `ab` de 1 a 3, testes.
+1. **Classes e 3 poderes** no servidor (`packages/games`): vida, velocidade e dano por herói, `ab` de 1 a 3, testes. **Feito em 28/12/2026** (`HA_KITS`, `haKit`, `HaWorld.setSpeed`; quadro com 3 recargas nos índices 13 a 15; HUD provisório com 3 cartões e tecla Shift).
 2. **Identidade**: pano simulado, objetos na mão, animações de lançar próprias.
 3. **Hangar** com palco 3D, escolha de herói na sala (mensagem nova) e painel de transição.
 4. **HUD do PC** e o retorno do dano (números, alvo reagindo, arco de direção, feed).

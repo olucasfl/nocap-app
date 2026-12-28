@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { Server } from 'colyseus';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { HaPredictor, HaWorld, haInit, haLoadArena, type HaPlayerState } from '@nocap/games/heroarena';
+import { HaPredictor, haKit, HaWorld, haInit, haLoadArena, type HaPlayerState } from '@nocap/games/heroarena';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Auth } from '../auth/auth';
 import { HeroArenaRoom, roomDeps } from './color.room';
@@ -114,6 +114,7 @@ describe('Arena de Heróis online com servidor de verdade', () => {
     const cw = new HaWorld({ direct: true });
     haLoadArena(cw, false);
     cw.addPlayer(anaSlot, { x: first[1]!, y: first[2]!, z: first[3]! }, first[7]);
+    cw.setSpeed(anaSlot, haKit(anaSlot).speed); // a classe do herói muda a corrida: a previsão tem que saber
     cw.setPlayerState(anaSlot, stateOf(first));
     const pred = new HaPredictor(cw, anaSlot);
 
