@@ -3,6 +3,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { HA_ACT, HA_BODY, HA_COMBAT } from '@nocap/games/heroarena';
 import type { RigIn } from './HeroRig';
+import { dressHero, heroKindOf, heroSuitColor, type Gear } from './HeroGear';
 
 /**
  * Manequim e clipes da Universal Animation Library (Quaternius, CC0; ver docs/CREDITS-HEROARENA.md), recortados por
@@ -51,12 +52,18 @@ export class HeroModel {
   private readonly barFill: THREE.Mesh;
   private readonly owned: Array<THREE.BufferGeometry | THREE.Material> = [];
   private current = '';
+  private readonly gear: Gear;
+  private pulse = Math.random() * 6;
   private lastAct: number = HA_ACT.none;
   private roleNow: Role = 'idle';
   private shown = 1;
 
-  constructor(asset: HeroAsset, tint: number) {
+  constructor(asset: HeroAsset, slot: number) {
+    const kind = heroKindOf(slot);
+    const tint = heroSuitColor(kind);
     const model = cloneSkinned(asset.gltf.scene);
+    this.gear = dressHero(model, kind);
+    this.owned.push(...this.gear.owned);
     // O manequim já vem em metros; mesmo assim escala pela altura real para qualquer modelo caber na cápsula.
     model.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(model, true);
@@ -169,6 +176,10 @@ export class HeroModel {
     this.roleNow = role;
     this.lastAct = i.act;
     this.mixer.update(dt);
+    // o brilho (reator, visor, raios) pulsa devagar
+    this.pulse += dt * 3;
+    const glowK = 1.3 + Math.sin(this.pulse) * 0.5;
+    for (const g of this.gear.glow) g.emissiveIntensity = glowK;
 
     const f = Math.min(Math.max(i.hp, 0), 1);
     this.shown += (f - this.shown) * (1 - Math.exp(-10 * dt));

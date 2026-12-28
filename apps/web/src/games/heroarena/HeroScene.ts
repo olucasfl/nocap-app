@@ -101,7 +101,7 @@ export class HeroScene {
     if (!this.model) return;
     for (const [slot, h] of this.heroes) {
       if (h.rig instanceof HeroModel) continue;
-      const next = new HeroModel(this.model, HERO_COLORS[slot % HERO_COLORS.length]!);
+      const next = new HeroModel(this.model, slot);
       next.root.position.copy(h.rig.root.position);
       next.root.rotation.copy(h.rig.root.rotation);
       this.scene.remove(h.rig.root);
@@ -155,7 +155,7 @@ export class HeroScene {
 
   private makeHero(slot: number) {
     const color = HERO_COLORS[slot % HERO_COLORS.length]!;
-    const rig: HeroAvatar = this.model ? new HeroModel(this.model, color) : new HeroRig(color);
+    const rig: HeroAvatar = this.model ? new HeroModel(this.model, slot) : new HeroRig(color);
     this.scene.add(rig.root);
     const h = { rig, in: { speed: 0, vy: 0, grounded: true, act: HA_ACT.none as HaAct, hp: 1 } };
     this.heroes.set(slot, h);

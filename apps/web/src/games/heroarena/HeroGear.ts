@@ -1,0 +1,211 @@
+import * as THREE from 'three';
+
+/** Os 4 heróis originais da Arena (spec 093). O visual de cada um é montado em cima do manequim, preso aos ossos. */
+export type HeroKind = 'armadura' | 'tecelao' | 'bastiao' | 'estrondo';
+export const HERO_KINDS: HeroKind[] = ['armadura', 'tecelao', 'bastiao', 'estrondo'];
+export const HERO_NAMES: Record<HeroKind, string> = { armadura: 'Armadura', tecelao: 'Tecelão', bastiao: 'Bastião', estrondo: 'Estrondo' };
+export const heroKindOf = (slot: number): HeroKind => HERO_KINDS[slot % HERO_KINDS.length]!;
+
+interface Palette {
+  /** Corpo do manequim (traje). */
+  suit: number;
+  /** Placas de armadura. */
+  plate: number;
+  /** Detalhes (frisos, fivelas). */
+  trim: number;
+  /** Luz que pulsa (reator, visor, raios). */
+  glow: number;
+}
+
+const PALETTE: Record<HeroKind, Palette> = {
+  armadura: { suit: 0x2b303b, plate: 0x56627a, trim: 0xff7d26, glow: 0x66e0ff },
+  tecelao: { suit: 0x0e7c86, plate: 0x14171f, trim: 0xff3d81, glow: 0xff3d81 },
+  bastiao: { suit: 0x2a5d36, plate: 0xdfe3e8, trim: 0xd9a93a, glow: 0xfff0b0 },
+  estrondo: { suit: 0x35286b, plate: 0x4a3a8f, trim: 0xffc83d, glow: 0x7fe8ff },
+};
+export const heroSuitColor = (k: HeroKind): number => PALETTE[k].suit;
+
+export interface Gear {
+  /** Materiais que pulsam (brilho). */
+  glow: THREE.MeshStandardMaterial[];
+  /** Geometrias e materiais criados aqui, para liberar junto com o herói. */
+  owned: Array<THREE.BufferGeometry | THREE.Material>;
+}
+
+/**
+ * Veste o manequim (na pose de ligação, antes de escalar): cada peça é desenhada em eixos do personagem
+ * (x = direita, y = cima, z = frente), colocada pela posição dos ossos e então presa ao osso com `attach`, que guarda a
+ * posição no mundo. Assim não importa como cada osso está orientado dentro do arquivo.
+ */
+export function dressHero(model: THREE.Object3D, kind: HeroKind): Gear {
+  const P = PALETTE[kind];
+  const gear: Gear = { glow: [], owned: [] };
+  model.updateMatrixWorld(true);
+
+  const bone = (n: string) => model.getObjectByName(n) as THREE.Bone;
+  const at = (n: string) => new THREE.Vector3().setFromMatrixPosition(bone(n).matrixWorld);
+  // frente do personagem: do tornozelo à bola do pé, só na horizontal
+  const fwd = at('ball_l').sub(at('foot_l')).setY(0).normalize();
+  const up = new THREE.Vector3(0, 1, 0);
+  // eixos do personagem: x = lado ESQUERDO dele (up × frente, como no glTF), y = cima, z = frente; é uma base destra
+  const rightV = new THREE.Vector3().crossVectors(up, fwd).normalize();
+  const basis = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(rightV, up, fwd));
+
+  const geo = <T extends THREE.BufferGeometry>(g: T): T => { gear.owned.push(g); return g; };
+  const mat = (color: number, o: { metal?: number; rough?: number; emissive?: number; glow?: boolean } = {}) => {
+    const m = new THREE.MeshStandardMaterial({
+      color, metalness: o.metal ?? 0.6, roughness: o.rough ?? 0.35,
+      emissive: o.emissive ?? 0, emissiveIntensity: o.emissive ? 1.6 : 0,
+    });
+    gear.owned.push(m);
+    if (o.glow) gear.glow.push(m);
+    return m;
+  };
+  const plate = mat(P.plate, { metal: 0.75, rough: 0.3 });
+  const trim = mat(P.trim, { metal: 0.85, rough: 0.28 });
+  const dark = mat(0x12151b, { metal: 0.4, rough: 0.55 });
+  const glow = mat(P.glow, { emissive: P.glow, glow: true, metal: 0.1, rough: 0.2 });
+
+  /** Peça em eixos do personagem: `p` é a posição no mundo (pose de ligação), `bn` o osso que a carrega. */
+  const put = (bn: string, mesh: THREE.Mesh, p: THREE.Vector3, rot?: THREE.Euler) => {
+    mesh.position.copy(p);
+    mesh.quaternion.copy(basis);
+    if (rot) mesh.quaternion.multiply(new THREE.Quaternion().setFromEuler(rot));
+    mesh.castShadow = true;
+    model.add(mesh);
+    bone(bn).attach(mesh);
+    return mesh;
+  };
+  /** Peça ao longo de um osso de membro: de `a` até `b`, na fração `t`, com o eixo Y apontando de a para b. */
+  const along = (bn: string, mesh: THREE.Mesh, a: string, b: string, t: number, off = new THREE.Vector3()) => {
+    const A = at(a), B = at(b);
+    mesh.position.copy(A).lerp(B, t).add(off);
+    mesh.quaternion.setFromUnitVectors(up, B.clone().sub(A).normalize());
+    mesh.castShadow = true;
+    model.add(mesh);
+    bone(bn).attach(mesh);
+    return mesh;
+  };
+  const sphere = (r: number, m: THREE.Material, sx = 1, sy = 1, sz = 1) => {
+    const s = new THREE.Mesh(geo(new THREE.SphereGeometry(r, 24, 16)), m);
+    s.scale.set(sx, sy, sz);
+    return s;
+  };
+  const capsule = (r: number, len: number, m: THREE.Material) => new THREE.Mesh(geo(new THREE.CapsuleGeometry(r, len, 8, 16)), m);
+  const cyl = (rt: number, rb: number, h: number, m: THREE.Material) => new THREE.Mesh(geo(new THREE.CylinderGeometry(rt, rb, h, 28)), m);
+  const torus = (R: number, r: number, m: THREE.Material) => new THREE.Mesh(geo(new THREE.TorusGeometry(R, r, 12, 32)), m);
+  const cone = (r: number, h: number, m: THREE.Material) => new THREE.Mesh(geo(new THREE.ConeGeometry(r, h, 16)), m);
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  /** Deslocamento em eixos do personagem a partir de um osso. */
+  const rel = (bn: string, x: number, y: number, z: number) =>
+    at(bn).add(rightV.clone().multiplyScalar(x)).add(up.clone().multiplyScalar(y)).add(fwd.clone().multiplyScalar(z));
+  const both = (fn: (s: 'l' | 'r', sign: 1 | -1) => void) => { fn('l', 1); fn('r', -1); };
+
+  const head = at('Head');
+  const headC = (dy = 0.1, dz = 0.01) => V(head.x, head.y + dy, head.z).add(fwd.clone().multiplyScalar(dz));
+  const SHAPE_FLIP = Math.PI / 2; // cilindros e cápsulas nascem em Y; discos de frente precisam girar para olhar em +Z
+
+  if (kind === 'armadura') {
+    // capacete liso + viseira que brilha, peitoral com o reator, ombreiras redondas, manoplas e botas
+    put('Head', sphere(0.125, plate, 1, 1.08, 1.1), headC(0.1, -0.005));
+    put('Head', sphere(0.1, glow, 1.05, 0.28, 0.5), headC(0.115, 0.075));
+    put('Head', torus(0.118, 0.012, trim), headC(0.14, 0), new THREE.Euler(SHAPE_FLIP, 0, 0));
+    put('spine_03', sphere(0.16, plate, 1.25, 0.9, 0.7), rel('spine_03', 0, 0.03, 0.05));
+    
+    // núcleo em fenda vertical com duas barras inclinadas (nada de círculo no peito)
+    put('spine_03', capsule(0.018, 0.13, glow), rel('spine_03', 0, 0.04, 0.165));
+    put('spine_03', capsule(0.012, 0.07, trim), rel('spine_03', 0.05, 0.05, 0.158), new THREE.Euler(0, 0, -0.5));
+    put('spine_03', capsule(0.012, 0.07, trim), rel('spine_03', -0.05, 0.05, 0.158), new THREE.Euler(0, 0, 0.5));
+    put('pelvis', cyl(0.165, 0.17, 0.06, dark), rel('pelvis', 0, 0.06, 0));
+    both((s, k) => {
+      put(`clavicle_${s}`, sphere(0.115, plate, 1, 0.8, 1), rel(`upperarm_${s}`, 0.02 * k, 0.05, 0));
+      along(`upperarm_${s}`, capsule(0.06, 0.16, plate), `upperarm_${s}`, `lowerarm_${s}`, 0.5);
+      along(`lowerarm_${s}`, capsule(0.07, 0.15, plate), `lowerarm_${s}`, `hand_${s}`, 0.5);
+      put(`hand_${s}`, cyl(0.035, 0.035, 0.012, glow), rel(`hand_${s}`, 0, -0.045, 0.0), new THREE.Euler(0, 0, 0));
+      along(`thigh_${s}`, capsule(0.085, 0.2, plate), `thigh_${s}`, `calf_${s}`, 0.5);
+      along(`calf_${s}`, capsule(0.07, 0.2, plate), `calf_${s}`, `foot_${s}`, 0.5);
+      put(`foot_${s}`, sphere(0.055, dark, 1, 0.8, 1.9), rel(`foot_${s}`, 0, -0.005, 0.06));
+      put(`calf_${s}`, torus(0.075, 0.01, trim), rel(`calf_${s}`, 0, 0.0, 0), new THREE.Euler(SHAPE_FLIP, 0, 0));
+    });
+  }
+
+  if (kind === 'tecelao') {
+    // capuz justo, óculos largos que brilham, faixas no peito, lançadores nos pulsos, joelheiras
+    put('Head', sphere(0.118, plate, 1.02, 1.1, 1.08), headC(0.1, -0.005));
+    put('Head', sphere(0.05, glow, 1.15, 0.8, 0.45), headC(0.115, 0.1).add(rightV.clone().multiplyScalar(0.048)));
+    put('Head', sphere(0.05, glow, 1.15, 0.8, 0.45), headC(0.115, 0.1).add(rightV.clone().multiplyScalar(-0.048)));
+    put('Head', torus(0.112, 0.01, trim), headC(0.115, 0.0), new THREE.Euler(SHAPE_FLIP, 0, 0));
+    for (let i = 0; i < 3; i++) put('spine_03', torus(0.15 - i * 0.005, 0.008, trim), rel('spine_03', 0, 0.12 - i * 0.07, 0.01), new THREE.Euler(SHAPE_FLIP, 0, 0));
+    put('spine_03', sphere(0.045, glow, 1, 1, 0.5), rel('spine_03', 0, 0.06, 0.15));
+    put('pelvis', cyl(0.165, 0.17, 0.05, trim), rel('pelvis', 0, 0.05, 0), new THREE.Euler(0, 0, 0));
+    both((s) => {
+      along(`lowerarm_${s}`, cyl(0.055, 0.05, 0.12, plate), `lowerarm_${s}`, `hand_${s}`, 0.62);
+      along(`lowerarm_${s}`, torus(0.058, 0.009, glow), `lowerarm_${s}`, `hand_${s}`, 0.4).rotateX(SHAPE_FLIP);
+      along(`upperarm_${s}`, torus(0.06, 0.008, trim), `upperarm_${s}`, `lowerarm_${s}`, 0.3).rotateX(SHAPE_FLIP);
+      put(`calf_${s}`, sphere(0.05, plate, 1, 1.1, 0.9), rel(`calf_${s}`, 0, 0.1, 0.06));
+      along(`calf_${s}`, torus(0.072, 0.008, trim), `calf_${s}`, `foot_${s}`, 0.75).rotateX(SHAPE_FLIP);
+    });
+  }
+
+  if (kind === 'bastiao') {
+    // elmo com crista, ombreiras largas, cinto, escudo redondo no braço esquerdo
+    put('Head', sphere(0.125, plate, 1, 1.05, 1.1), headC(0.105, -0.005));
+    put('Head', cyl(0.012, 0.012, 0.2, trim), headC(0.19, 0), new THREE.Euler(SHAPE_FLIP, 0, 0));
+    put('Head', sphere(0.04, dark, 2.2, 0.35, 0.3), headC(0.115, 0.115));
+    put('spine_03', sphere(0.165, plate, 1.3, 0.92, 0.72), rel('spine_03', 0, 0.03, 0.05));
+    // divisa em V no peito (duas barras inclinadas)
+    put('spine_03', capsule(0.014, 0.11, trim), rel('spine_03', 0.04, 0.05, 0.145), new THREE.Euler(0, 0, 0.7));
+    put('spine_03', capsule(0.014, 0.11, trim), rel('spine_03', -0.04, 0.05, 0.145), new THREE.Euler(0, 0, -0.7));
+    put('pelvis', cyl(0.175, 0.18, 0.07, dark), rel('pelvis', 0, 0.05, 0));
+    put('pelvis', cyl(0.045, 0.045, 0.02, trim), rel('pelvis', 0, 0.05, 0.18), new THREE.Euler(SHAPE_FLIP, 0, 0));
+    both((s) => {
+      put(`clavicle_${s}`, sphere(0.13, plate, 1.05, 0.75, 1.05), rel(`upperarm_${s}`, 0, 0.06, 0));
+      along(`upperarm_${s}`, capsule(0.065, 0.15, dark), `upperarm_${s}`, `lowerarm_${s}`, 0.5);
+      along(`lowerarm_${s}`, capsule(0.065, 0.16, plate), `lowerarm_${s}`, `hand_${s}`, 0.5);
+      along(`thigh_${s}`, capsule(0.085, 0.2, dark), `thigh_${s}`, `calf_${s}`, 0.5);
+      along(`calf_${s}`, capsule(0.07, 0.2, plate), `calf_${s}`, `foot_${s}`, 0.5);
+      put(`calf_${s}`, sphere(0.08, trim, 1, 0.8, 1), rel(`calf_${s}`, 0, 0.12, 0.07));
+    });
+    // escudo no antebraço esquerdo: disco com aro e centro que brilha
+    const hex = (r: number, h: number, m: THREE.Material) => new THREE.Mesh(geo(new THREE.CylinderGeometry(r, r, h, 6)), m);
+    const disc = hex(0.23, 0.025, plate);
+    const rim = hex(0.255, 0.02, trim);
+    const core = hex(0.07, 0.035, glow);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.z = -0.012;
+    // normal para a FRENTE (eixo z): com o braço pendurado o escudo continua virado para quem olha (o braço gira sobre o eixo z)
+    disc.rotation.x = Math.PI / 2;
+    core.rotation.x = Math.PI / 2;
+    core.position.z = 0.015;
+    const grp = new THREE.Mesh(geo(new THREE.BufferGeometry()), plate);
+    grp.add(disc, rim, core);
+    const mid = at('lowerarm_l').lerp(at('hand_l'), 0.45);
+    put('lowerarm_l', grp, mid.add(fwd.clone().multiplyScalar(0.1)));
+  }
+
+  if (kind === 'estrondo') {
+    // crista de raios na cabeça, ombreiras pesadas, cinto, braçadeiras que faíscam, caneleiras
+    put('Head', sphere(0.115, dark, 1.0, 1.05, 1.05), headC(0.1, -0.01));
+    for (let i = -2; i <= 2; i++) {
+      const c = cone(0.028 - Math.abs(i) * 0.004, 0.2 - Math.abs(i) * 0.03, trim);
+      put('Head', c, headC(0.2, -0.02 - Math.abs(i) * 0.01).add(rightV.clone().multiplyScalar(i * 0.04)), new THREE.Euler(-0.5 - Math.abs(i) * 0.1, 0, i * 0.18));
+    }
+    put('Head', sphere(0.045, glow, 1.5, 0.5, 0.5), headC(0.115, 0.1));
+    put('spine_03', sphere(0.16, plate, 1.25, 0.9, 0.7), rel('spine_03', 0, 0.03, 0.05));
+    put('spine_03', torus(0.07, 0.012, glow), rel('spine_03', 0, 0.04, 0.16));
+    put('spine_03', cone(0.045, 0.1, trim), rel('spine_03', 0, 0.04, 0.17), new THREE.Euler(SHAPE_FLIP, 0, 0));
+    put('pelvis', cyl(0.17, 0.175, 0.06, trim), rel('pelvis', 0, 0.05, 0));
+    both((s) => {
+      put(`clavicle_${s}`, sphere(0.15, plate, 1, 0.8, 1.05), rel(`upperarm_${s}`, 0, 0.07, 0));
+      put(`clavicle_${s}`, cone(0.05, 0.16, trim), rel(`upperarm_${s}`, 0, 0.18, 0));
+      along(`lowerarm_${s}`, capsule(0.068, 0.15, dark), `lowerarm_${s}`, `hand_${s}`, 0.5);
+      along(`lowerarm_${s}`, torus(0.07, 0.012, glow), `lowerarm_${s}`, `hand_${s}`, 0.25).rotateX(SHAPE_FLIP);
+      along(`lowerarm_${s}`, torus(0.07, 0.012, glow), `lowerarm_${s}`, `hand_${s}`, 0.7).rotateX(SHAPE_FLIP);
+      along(`thigh_${s}`, capsule(0.088, 0.2, plate), `thigh_${s}`, `calf_${s}`, 0.5);
+      along(`calf_${s}`, capsule(0.072, 0.2, dark), `calf_${s}`, `foot_${s}`, 0.5);
+      put(`foot_${s}`, sphere(0.055, trim, 1, 0.8, 1.9), rel(`foot_${s}`, 0, -0.005, 0.06));
+    });
+  }
+
+  return gear;
+}

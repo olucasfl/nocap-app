@@ -3,6 +3,8 @@ import { HA_ACT, HA_DT, HaWorld, haCameraPose, haInit, haLoadArena, HA_SPAWNS, t
 import { HeroScene } from './HeroScene';
 
 const ME = 1;
+/** `?heroi=0..3` mostra cada um dos 4 heróis (sem rede, só para ver o visual). */
+const previewSlot = Math.max(0, Number(new URLSearchParams(location.search).get('heroi')) || 0);
 
 /**
  * Arena de teste dos heróis (spec 093, fase 0): sozinho, sem rede, com o mesmo `HaWorld` do servidor. Serve para
@@ -29,7 +31,7 @@ export function HeroArenaTestPage() {
       const scene = new HeroScene(canvas);
 
       const keys = new Set<string>();
-      let yaw = 0;
+      let yaw = Number(new URLSearchParams(location.search).get('yaw')) || 0;
       let pitch = 0.25;
       let seq = 0;
       let jumpQueued = false;
@@ -90,7 +92,7 @@ export function HeroArenaTestPage() {
         }
         const s = world.playerState(ME)!;
         const snap = world.snapshot();
-        scene.setHeroAt(0, s, { ...s, act: HA_ACT.none });
+        scene.setHeroAt(previewSlot, { ...s, yaw: s.yaw + (new URLSearchParams(location.search).get('frente') ? Math.PI : 0) }, { ...s, act: HA_ACT.none });
         scene.setProps(snap.props);
         scene.render(haCameraPose(world, s, yaw, pitch, ME), dt);
         if (hud.current && now - hudAt > 250) {
