@@ -23,14 +23,14 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /**
- * Lê uma entrada que veio da rede: `[seq, mx, mz, yaw, jump]`. Qualquer coisa fora disto é descartada (nunca se
+ * Lê uma entrada que veio da rede: `[seq, mx, mz, yaw, jump, atk]` (`atk` é opcional). Qualquer coisa fora disto é descartada (nunca se
  * confia no aparelho; `HaWorld.movePlayer` ainda limita o tamanho do movimento).
  */
 export function haParseInput(raw: unknown): HaInput | null {
   if (!Array.isArray(raw) || raw.length < 5) return null;
-  const [seq, mx, mz, yaw, jump] = raw as unknown[];
+  const [seq, mx, mz, yaw, jump, atk] = raw as unknown[];
   if (!num(seq) || !Number.isInteger(seq) || seq < 1 || !num(mx) || !num(mz) || !num(yaw)) return null;
-  return { seq, mx, mz, yaw, jump: jump === 1 || jump === true };
+  return { seq, mx, mz, yaw, jump: jump === 1 || jump === true, atk: atk === 1 || atk === true };
 }
 
 /** Quadro que cada aparelho recebe (~30 vezes por segundo). Números arredondados em milímetros. */
@@ -39,14 +39,14 @@ export interface HaFrameMsg {
   t: number;
   /** Última entrada do próprio aparelho já aplicada. */
   ack: number;
-  /** Heróis: [vaga, x, y, z, vx, vy, vz, yaw, noChão]. */
+  /** Heróis: [vaga, x, y, z, vx, vy, vz, yaw, noChão, vida, animação, abates]. */
   p: number[][];
   /** Coisas: [id, x, y, z, qx, qy, qz, qw]. */
   r: number[][];
 }
 
 /**
- * A sala da Arena de Heróis (spec 093, fase 1): o servidor roda o `HaNetSim` a 60 Hz (uma entrada por herói por tick) e
+ * A sala da Arena de Heróis (spec 093, fases 1 e 2): o servidor roda o `HaNetSim` a 60 Hz (uma entrada por herói por tick) e
  * transmite o quadro cerca de 30 vezes por segundo. Cada aparelho prevê só o próprio herói. Sem ranking, sem bots e
  * sem histórico nesta fase; o líder encerra quando quiser.
  */
@@ -186,7 +186,10 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
     return {
       t: f.snap.tick,
       ack: slot === undefined ? 0 : (f.acks[slot] ?? 0),
-      p: f.snap.players.map((p) => [p.id, r3(p.x), r3(p.y), r3(p.z), r3(p.vx), r3(p.vy), r3(p.vz), r3(p.yaw), p.grounded ? 1 : 0]),
+      p: f.snap.players.map((p) => {
+        const c = f.combat[p.id];
+        return [p.id, r3(p.x), r3(p.y), r3(p.z), r3(p.vx), r3(p.vy), r3(p.vz), r3(p.yaw), p.grounded ? 1 : 0, c?.hp ?? 0, c?.act ?? 0, c?.kills ?? 0];
+      }),
       r: f.snap.props.map((q) => [q.id, r3(q.x), r3(q.y), r3(q.z), r3(q.qx), r3(q.qy), r3(q.qz), r3(q.qw)]),
     };
   }

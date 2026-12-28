@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { HA_DT, HaWorld, haCameraPose, haInit, haLoadArena, HA_SPAWNS, type HaInput } from '@nocap/games/heroarena';
+import { HA_ACT, HA_DT, HaWorld, haCameraPose, haInit, haLoadArena, HA_SPAWNS, type HaInput } from '@nocap/games/heroarena';
 import { HeroScene } from './HeroScene';
 
 const ME = 1;
@@ -68,7 +68,8 @@ export function HeroArenaTestPage() {
       let hudAt = 0;
       const frame = (now: number) => {
         raf = requestAnimationFrame(frame);
-        acc = Math.min(acc + (now - last) / 1000, 0.1);
+        const dt = (now - last) / 1000;
+        acc = Math.min(acc + dt, 0.1);
         last = now;
         while (acc >= HA_DT) {
           acc -= HA_DT;
@@ -89,9 +90,9 @@ export function HeroArenaTestPage() {
         }
         const s = world.playerState(ME)!;
         const snap = world.snapshot();
-        scene.setHero(s);
+        scene.setHeroAt(0, s, { ...s, act: HA_ACT.none });
         scene.setProps(snap.props);
-        scene.render(haCameraPose(world, s, yaw, pitch, ME));
+        scene.render(haCameraPose(world, s, yaw, pitch, ME), dt);
         if (hud.current && now - hudAt > 250) {
           hudAt = now;
           hud.current.textContent = `física ${physMs.toFixed(2)} ms/tick · ${s.grounded ? 'no chão' : 'no ar'}`;

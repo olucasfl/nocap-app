@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { HA_BODY, HA_DT, HaNetSim, HaPredictor, HaWorld, haAimDir, haCameraPose, haInit, haLoadArena, type HaInput } from './index';
+import { HA_ACT, HA_BODY, HA_COMBAT, HA_DT, HaNetSim, HaPredictor, HaWorld, haAimDir, haCameraPose, haInit, haLoadArena, type HaInput } from './index';
 
 beforeAll(async () => { await haInit(); });
 
@@ -284,5 +284,101 @@ describe('custo de CPU (referência para o spec)', () => {
     const ms = (performance.now() - t0) / N;
     console.log(`heroarena: ${ms.toFixed(3)} ms por tick (8 herois, 5 coisas)`);
     expect(ms).toBeLessThan(8);
+  });
+});
+
+describe('combate (fase 2)', () => {
+  /** Dois heróis no chão: o 1 em (0,0) olhando para -Z e o 2 a `gap` metros à frente. */
+  function duel(gap = 1.2) {
+    const server = new HaNetSim(new HaWorld());
+    server.world.addStaticBox({ x: 0, y: -0.5, z: 0 }, { x: 50, y: 0.5, z: 50 });
+    server.join(1, { x: 0, y: 0.05, z: 0 }, 0);
+    server.join(2, { x: 0, y: 0.05, z: -gap }, Math.PI);
+    for (let i = 0; i < 30; i++) server.tick();
+    return server;
+  }
+  const state = (s: HaNetSim, id: number) => s.frame().combat[id]!;
+  const punch = (s: HaNetSim, id = 1) => {
+    s.pushInput(id, inp({ atk: true }));
+    for (let i = 0; i < HA_COMBAT.punchWindup + 3; i++) s.tick();
+  };
+
+  it('soco no alcance tira vida, empurra e anima quem levou', () => {
+    const s = duel();
+    const z0 = s.world.playerState(2)!.z;
+    punch(s);
+    expect(state(s, 2).hp).toBe(HA_COMBAT.maxHp - HA_COMBAT.punchDamage);
+    expect(state(s, 2).act).toBe(HA_ACT.hurt);
+    expect(state(s, 1).hp).toBe(HA_COMBAT.maxHp);
+    expect(s.world.playerState(2)!.z).toBeLessThan(z0 - 0.1);
+  });
+
+  it('soco longe ou para trás não acerta', () => {
+    const far = duel(4);
+    punch(far);
+    expect(state(far, 2).hp).toBe(HA_COMBAT.maxHp);
+    const back = duel();
+    back.pushInput(1, inp({ atk: true, yaw: Math.PI }));
+    for (let i = 0; i < HA_COMBAT.punchWindup + 3; i++) back.tick();
+    expect(state(back, 2).hp).toBe(HA_COMBAT.maxHp);
+  });
+
+  it('parede no meio segura o soco', () => {
+    const s = new HaNetSim(new HaWorld());
+    s.world.addStaticBox({ x: 0, y: -0.5, z: 0 }, { x: 50, y: 0.5, z: 50 });
+    s.world.addStaticBox({ x: 0, y: 1.5, z: -0.7 }, { x: 3, y: 1.5, z: 0.05 });
+    s.join(1, { x: 0, y: 0.05, z: 0 }, 0);
+    s.join(2, { x: 0, y: 0.05, z: -1.4 }, Math.PI);
+    for (let i = 0; i < 30; i++) s.tick();
+    punch(s);
+    expect(state(s, 2).hp).toBe(HA_COMBAT.maxHp);
+  });
+
+  it('apertar de novo antes do fim do cooldown não soca duas vezes', () => {
+    const s = duel();
+    s.pushInput(1, inp({ atk: true }));
+    s.pushInput(1, inp({ atk: true }));
+    s.pushInput(1, inp({ atk: true }));
+    for (let i = 0; i < HA_COMBAT.punchCooldown - 2; i++) s.tick();
+    expect(state(s, 2).hp).toBe(HA_COMBAT.maxHp - HA_COMBAT.punchDamage);
+  });
+
+  it('segurar o botão com a rede atrasada (entrada repetida) não repete o soco', () => {
+    const s = duel();
+    s.pushInput(1, inp({ atk: true }));
+    for (let i = 0; i < HA_COMBAT.punchCooldown + 5; i++) s.tick(); // sem entrada nova: o servidor repete a última
+    expect(state(s, 2).hp).toBe(HA_COMBAT.maxHp - HA_COMBAT.punchDamage);
+  });
+
+  it('vida zerada: morre, não anda, soma abate para quem acertou e nasce de novo no ponto de partida', () => {
+    const s = duel();
+    const hits = Math.ceil(HA_COMBAT.maxHp / HA_COMBAT.punchDamage);
+    for (let h = 0; h < hits; h++) {
+      // o alvo é empurrado: aproxima de novo antes de cada soco
+      s.world.setPlayerState(2, { ...s.world.playerState(2)!, x: 0, y: 0.05, z: -1.2, vx: 0, vy: 0, vz: 0 });
+      s.tick();
+      punch(s);
+      for (let i = 0; i < HA_COMBAT.punchCooldown; i++) s.tick();
+    }
+    expect(state(s, 2).hp).toBe(0);
+    expect(state(s, 2).act).toBe(HA_ACT.dead);
+    expect(state(s, 1).kills).toBe(1);
+    // morto não anda: manda correr e o corpo fica
+    const x0 = s.world.playerState(2)!.x;
+    for (let i = 0; i < 20; i++) { s.pushInput(2, inp({ mx: 1 })); s.tick(); }
+    expect(Math.abs(s.world.playerState(2)!.x - x0)).toBeLessThan(0.5);
+    for (let i = 0; i < HA_COMBAT.respawn; i++) s.tick();
+    expect(state(s, 2).hp).toBe(HA_COMBAT.maxHp);
+    expect(state(s, 2).act).toBe(HA_ACT.none);
+    expect(Math.abs(s.world.playerState(2)!.z - -1.2)).toBeLessThan(0.3);
+  });
+
+  it('morto não soca', () => {
+    const s = duel();
+    const t = s as unknown as { slots: Map<number, { dead: number; hp: number }> };
+    t.slots.get(1)!.dead = 100;
+    t.slots.get(1)!.hp = 0;
+    punch(s);
+    expect(state(s, 2).hp).toBe(HA_COMBAT.maxHp);
   });
 });

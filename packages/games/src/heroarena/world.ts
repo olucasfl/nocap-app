@@ -20,6 +20,8 @@ export interface HaInput {
   mz: number;
   yaw: number;
   jump: boolean;
+  /** Soco apertado neste tick (o servidor decide se acerta; não entra na previsão do movimento). */
+  atk?: boolean;
 }
 
 /** O que define um herói no mundo: com isto o servidor e a previsão do aparelho voltam ao mesmo ponto. */

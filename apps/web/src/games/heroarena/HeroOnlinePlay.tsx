@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
-  HA_DT, HaPredictor, HaWorld, haCameraPose, haInit, haLoadArena,
-  type HaInput, type HaPlayerState, type HaPropState,
+  HA_ACT, HA_COMBAT, HA_DT, HaPredictor, HaWorld, haCameraPose, haInit, haLoadArena,
+  type HaAct, type HaInput, type HaPlayerState, type HaPropState,
 } from '@nocap/games/heroarena';
 import { currentRtt, sendRoomQuiet, subscribeRoom } from '@/lib/rooms';
 import { HeroScene } from './HeroScene';
@@ -66,6 +66,12 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       let worstErr = 0;
       let yaw = 0;
       let pitch = 0.25;
+      // o que o servidor diz do meu herói (vida, animação, abates) e o soco que desenho já ao apertar
+      let myHp: number = HA_COMBAT.maxHp;
+      let myAct: HaAct = HA_ACT.none;
+      let myKills = 0;
+      let punchUntil = 0;
+      let punchCd = 0;
 
       const unsub = subscribeRoom('has', (m) => {
         const f = { ...(m as Omit<Frame, 'at'>), at: performance.now() };
@@ -80,6 +86,9 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
           yaw = row[7]!;
           return;
         }
+        myHp = row[9] ?? myHp;
+        myAct = (row[10] ?? 0) as HaAct;
+        myKills = row[11] ?? 0;
         const before = world.playerState(mySlot)!;
         lastErr = predictor.reconcile(stateOf(row), f.ack);
         worstErr = Math.max(worstErr * 0.98, lastErr);
@@ -91,9 +100,14 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       const keys = new Set<string>();
       let seq = 0;
       let jumpQueued = false;
+      let atkQueued = false;
       const down = (e: KeyboardEvent) => {
         keys.add(e.code);
         if (e.code === 'Space') { jumpQueued = true; e.preventDefault(); }
+        if (e.code === 'KeyF' && !e.repeat) atkQueued = true;
+      };
+      const mouseDown = (e: MouseEvent) => {
+        if (e.button === 0 && document.pointerLockElement === canvas) atkQueued = true;
       };
       const up = (e: KeyboardEvent) => keys.delete(e.code);
       const move = (e: MouseEvent) => {
@@ -105,6 +119,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       addEventListener('keydown', down);
       addEventListener('keyup', up);
       addEventListener('mousemove', move);
+      canvas.addEventListener('mousedown', mouseDown);
       canvas.addEventListener('click', lock);
       const onResize = () => scene.resize(canvas.clientWidth, canvas.clientHeight);
       addEventListener('resize', onResize);
@@ -115,6 +130,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
         removeEventListener('keyup', up);
         removeEventListener('mousemove', move);
         canvas.removeEventListener('click', lock);
+        canvas.removeEventListener('mousedown', mouseDown);
         removeEventListener('resize', onResize);
         scene.dispose();
         world.free();
@@ -131,24 +147,31 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
         while (acc >= HA_DT) {
           acc -= HA_DT;
           if (!predictor) continue;
+          const dead = myHp <= 0;
           const input: HaInput = {
             seq: ++seq,
-            mx: (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0),
-            mz: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
+            mx: dead ? 0 : (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0),
+            mz: dead ? 0 : (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
             yaw,
-            jump: jumpQueued || keys.has('Space'),
+            jump: !dead && (jumpQueued || keys.has('Space')),
+            atk: !dead && atkQueued,
           };
+          if (input.atk && punchCd <= 0) { punchUntil = now + HA_COMBAT.punchAnim * HA_DT * 1000; punchCd = HA_COMBAT.punchCooldown * HA_DT * 1000; }
+          atkQueued = false;
           jumpQueued = false;
           predictor.predict(input);
-          sendRoomQuiet('hain', [input.seq, input.mx, input.mz, input.yaw, input.jump ? 1 : 0]);
+          sendRoomQuiet('hain', [input.seq, input.mx, input.mz, input.yaw, input.jump ? 1 : 0, input.atk ? 1 : 0]);
         }
+        punchCd -= dt * 1000;
         const decay = Math.exp(-dt * 12);
         off = { x: off.x * decay, y: off.y * decay, z: off.z * decay };
 
         const me = predictor ? world.playerState(mySlot) : null;
         const seen = new Set<number>();
         if (me) {
-          scene.setHeroAt(mySlot, { x: me.x + off.x, y: me.y + off.y, z: me.z + off.z, yaw });
+          // meu soco aparece já (sem esperar a rede); dano e morte vêm do servidor
+          const act = myAct === HA_ACT.none && now < punchUntil ? HA_ACT.punch : myAct;
+          scene.setHeroAt(mySlot, { x: me.x + off.x, y: me.y + off.y, z: me.z + off.z, yaw }, { ...me, act, hp: myHp });
           seen.add(mySlot);
         }
         const br = bracket(frames, now - INTERP_MS);
@@ -160,6 +183,9 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
             scene.setHeroAt(slot, {
               x: lerp(ra[1]!, rb[1]!, br.k), y: lerp(ra[2]!, rb[2]!, br.k), z: lerp(ra[3]!, rb[3]!, br.k),
               yaw: lerpAngle(ra[7]!, rb[7]!, br.k),
+            }, {
+              vx: lerp(ra[4]!, rb[4]!, br.k), vy: lerp(ra[5]!, rb[5]!, br.k), vz: lerp(ra[6]!, rb[6]!, br.k),
+              grounded: rb[8] === 1, act: (rb[10] ?? 0) as HaAct, hp: rb[9] ?? HA_COMBAT.maxHp,
             });
             seen.add(slot);
           }
@@ -174,10 +200,11 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
           scene.setProps(props);
         }
         scene.keepHeroes(seen);
-        if (me) scene.render(haCameraPose(world, { x: me.x + off.x, y: me.y + off.y, z: me.z + off.z }, yaw, pitch, mySlot));
+        if (me) scene.render(haCameraPose(world, { x: me.x + off.x, y: me.y + off.y, z: me.z + off.z }, yaw, pitch, mySlot), dt);
         if (hud.current && now - hudAt > 250) {
           hudAt = now;
           hud.current.textContent =
+            `vida ${Math.max(0, Math.round(myHp))} · abates ${myKills} · ` +
             `ping ${Math.round(currentRtt())} ms · erro de previsão ${(lastErr * 100).toFixed(1)} cm (pior ${(worstErr * 100).toFixed(0)}) · ` +
             `pendentes ${predictor?.pendingCount ?? 0}`;
         }
@@ -202,7 +229,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
         }}
       >
         <div>ARENA DE HERÓIS (teste online)</div>
-        <div>W A S D andar · Espaço pular · clique para capturar o mouse</div>
+        <div>W A S D andar · Espaço pular · clique (ou F) soca · clique no jogo para capturar o mouse</div>
         <div ref={hud} />
       </div>
     </div>

@@ -23,7 +23,8 @@ const toPlay = (room: HeroArenaRoomEngine, clock: { advance: (ms: number) => num
 };
 describe('haParseInput', () => {
   it('aceita o formato certo e recusa lixo', () => {
-    expect(haParseInput([5, 1, 0, 0.5, 1])).toEqual({ seq: 5, mx: 1, mz: 0, yaw: 0.5, jump: true });
+    expect(haParseInput([5, 1, 0, 0.5, 1])).toEqual({ seq: 5, mx: 1, mz: 0, yaw: 0.5, jump: true, atk: false });
+    expect(haParseInput([5, 0, 0, 0, 0, 1])?.atk).toBe(true);
     expect(haParseInput([0, 1, 0, 0, 0])).toBeNull();
     expect(haParseInput([1.5, 1, 0, 0, 0])).toBeNull();
     expect(haParseInput([1, 'x', 0, 0, 0])).toBeNull();
