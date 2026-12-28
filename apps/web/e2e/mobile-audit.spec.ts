@@ -77,6 +77,7 @@ export const GROUPS: Record<string, [string, string, Act?][]> = {
     ['desmorona', '/fox-cap/desmorona'],
     ['bola', '/fox-cap/bola'],
     ['counter-fox', '/fox-cap/counter-fox'],
+    ['heroi-sala', '/fox-cap/heroi-sala'],
   ],
   minigolf: [
     ['golf-home', '/minigolf'],

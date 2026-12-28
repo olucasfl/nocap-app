@@ -7,6 +7,7 @@ import { currentRtt, leaveRoom, sendRoomQuiet, subscribeRoom, useRoom } from '@/
 import { HeroScene, readHeroQuality, type HeroQuality } from './HeroScene';
 import { kitOfSlot, setSlotKits } from './HeroGear';
 import { HeroHud, EMPTY_HUD, type HudData } from './HeroHud';
+import { heroSfx } from './HeroSfx';
 import { HeroFx } from './HeroFx';
 import { HeroTouch, isTouchDevice, newTouchCtl, type TouchCtl } from './HeroTouch';
 import { heroInfoOf } from './heroInfo';
@@ -105,6 +106,8 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       sceneRef.current = scene;
       const fx = new HeroFx(fxEl.current!);
       const lastHp = new Map<number, number>();
+      const lastHpAll = new Map<number, number>();
+      const lastKills = new Map<number, number>();
       scene.setFov(getHeroSettings().fov);
       let predictor: HaPredictor | null = null;
       const frames: Frame[] = [];
@@ -136,6 +139,22 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
           lastFx = ev[0]!;
           scene.addFx(ev[1]!, ev[2]!, { x: ev[3]!, y: ev[4]!, z: ev[5]! }, { x: ev[6]!, y: ev[7]!, z: ev[8]! });
         }
+        // abates: quem somou um abate venceu quem acabou de chegar a zero
+        const died = f.p.filter((r) => (r[9] ?? 0) <= 0 && (lastHpAll.get(r[0]!) ?? 0) > 0).map((r) => r[0]!);
+        for (const r of f.p) {
+          const k = r[11] ?? 0;
+          const prevK = lastKills.get(r[0]!);
+          lastKills.set(r[0]!, k);
+          if (prevK !== undefined && k > prevK) {
+            const victim = died.find((d) => d !== r[0]);
+            if (victim !== undefined) {
+              const ki = heroInfoOf(r[0]!);
+              fx.feed(namesRef.current.get(r[0]!) ?? ki.name, namesRef.current.get(victim) ?? heroInfoOf(victim).name, ki.color, r[0] === mySlot);
+              if (r[0] === mySlot) heroSfx.kill();
+            }
+          }
+        }
+        for (const r of f.p) lastHpAll.set(r[0]!, r[9] ?? 0);
         // dano nos outros: o alvo pisca, o número sobe e a mira marca o acerto
         for (const r of f.p) {
           const slot = r[0]!;
@@ -146,6 +165,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
           if (before !== undefined && hpNow < before && hpNow > 0 || (before !== undefined && hpNow === 0 && before > 0)) {
             const dealt = Math.round(before - hpNow);
             scene.hitHero(slot);
+            heroSfx.hit(dealt >= 20);
             const sp = scene.headScreen(slot, 2.0);
             if (sp?.on) fx.damage(slot, dealt, sp.x, sp.y, dealt >= 20 ? '#ffc21a' : '#ffffff');
             else fx.hitMarker();
@@ -164,6 +184,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
         const prevHp = myHp;
         myHp = row[9] ?? myHp;
         if (myHp < prevHp) {
+          heroSfx.hurt();
           // de onde veio: o herói mais perto de mim naquele quadro
           let near: { x: number; z: number } | null = null, nd = Infinity;
           for (const r of f.p) {
@@ -282,6 +303,8 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
             atk: !dead && atkQueued,
             ab: dead ? 0 : abQueued,
           };
+          if (input.atk && punchCd <= 0) heroSfx.swing();
+          if (input.ab && myCd[input.ab - 1] === 0) heroSfx.power((input.ab - 1) as 0 | 1 | 2);
           if (input.atk && punchCd <= 0) { punchUntil = now + HA_COMBAT.punchAnim * HA_DT * 1000; punchCd = HA_COMBAT.punchCooldown * HA_DT * 1000; }
           atkQueued = false;
           abQueued = 0;

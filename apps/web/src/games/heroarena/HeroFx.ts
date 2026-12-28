@@ -48,6 +48,22 @@ export class HeroFx {
     this.hitMarker();
   }
 
+  /** Linha no feed de abates (canto de cima à esquerda); some sozinha. */
+  feed(killer: string, victim: string, color: string, mine: boolean): void {
+    let box = this.root.querySelector('.hx-feed');
+    if (!box) { box = document.createElement('div'); box.className = 'hx-feed'; this.root.append(box); }
+    const el = document.createElement('div');
+    el.className = `row${mine ? ' mine' : ''}`;
+    el.style.setProperty('--c', color);
+    const a = document.createElement('b'); a.textContent = killer;
+    const m = document.createElement('span'); m.textContent = 'derrotou';
+    const v = document.createElement('b'); v.textContent = victim;
+    el.append(a, m, v);
+    el.addEventListener('animationend', () => el.remove());
+    box.prepend(el);
+    while (box.children.length > 4) box.lastElementChild?.remove();
+  }
+
   /** X na mira por um instante: acertei. */
   hitMarker(): void {
     this.marker.classList.add('on');
