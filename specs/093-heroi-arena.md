@@ -80,6 +80,14 @@ Direção da próxima rodada de interface e classes: `docs/DESIGN-HEROARENA.md`.
 
 Ainda não: controles de toque (a partida é só teclado e mouse), som, escolha do herói no lobby (hoje é a ordem de entrada).
 
+## 5.2 Bots, modos e treino (fase 5, 28/12/2026, pedido do Lucas)
+
+- **Bots** (`packages/games/src/heroarena/bot.ts`): `HaBot` é puro e determinístico (semente fixa). Cada bot é um herói comum do `HaNetSim` (`addBot`), com a entrada gerada pelo cérebro a cada tick; por isso serve igual no servidor e no treino offline. Escolhe o alvo mais perto, mira com erro e velocidade de giro limitados, circula de lado, soca de perto, usa Q/E/Shift conforme o poder do herói (ofensivo, defesa, aproximação ou esquiva) e não recua para dentro do muro. Três dificuldades (Fácil, Médio, Difícil) mudam o tempo de reação, a mira, a velocidade e o uso de poderes. Medido (16 partidas de 3 min): difícil vence fácil 16 a 0; médio vence fácil 15 a 1; difícil contra difícil, 104 a 101 em abates.
+- **Modos** (`modes.ts`): Treino livre (sem fim), Primeiro a 10 e 3 minutos. O `HaNetSim` decide o fim (`setMode`, `winner`); depois do fim ninguém abate e o quadro leva `w` (vaga de quem venceu, -1 empate) e `tl` (ticks que faltam). Nenhum modo vale ranking.
+- **Treino offline** (`/fox-cap/heroi-treino`, `HeroTrainingPage`): escolhe herói (hangar), modo, de 1 a 7 bots e dificuldade. A partida é a MESMA tela da sala online (`HeroOnlinePlay`), ligada por `HeroLink`: a sala (Colyseus) ou `LocalGame`, que roda o `HaNetSim` no aparelho e entrega quadros a 30 Hz. O menu (Esc) pausa o jogo e tem "Sair do treino". O antigo `/fox-cap/heroi-teste` (só andar e pular) continua para testar física.
+- **Sala online com bots**: o líder, no lobby, escolhe o modo (`configure`), adiciona/remove bots e completa a sala (`habot`: `add`, `remove`, `fill`, `level`; máximo 8 heróis somando pessoas e bots). Começa com 1 pessoa se houver pelo menos 1 bot. No fim o placar fica na tela por 9 s, a sala vai para `final` com o resultado e o líder volta ao lobby (`haback`).
+- **Câmera**: a distância da câmera é suavizada (encosta rápido, solta devagar) para não piscar ao pular perto de chão e quinas.
+
 ## 6. Arquivos (fase 0)
 
 - `packages/games/src/heroarena/`: `world.ts` (`HaWorld`), `camera.ts`, `net.ts` (`HaNetSim`, `HaPredictor`), `arena.ts` (cenário de teste), `constants.ts`, testes.

@@ -2,8 +2,11 @@ import {
   HA_ACT, HA_CAST_ANIM, HA_CHEST_Y, HA_COMBAT, HA_EVENT_TICKS, HA_FX, haKit, haForward, haPunchHits, haRayToPoint,
   type HaAct, type HaEvent, type HaFxKind,
 } from './combat';
+import { HaBot } from './bot';
+import type { HaBotLevel, HaMode } from './modes';
 import { HaWorld, type HaInput, type HaPlayerState, type HaSnapshot, type HaVec } from './world';
 
+const HA_DT_S = 1 / 60;
 /** Quantas entradas ficam na fila de um herói. Passar disso é aparelho adiantado ou tentando correr mais rápido. */
 export const HA_QUEUE_MAX = 24;
 /** Tempo parado (ticks sem andar) que o servidor devolve ao herói quando a rajada atrasada chega: sem isto uma pausa de rede vira teletransporte. */
@@ -61,6 +64,10 @@ interface Slot {
 export interface HaCombatView { hp: number; act: HaAct; kills: number; guard: boolean; cd: [number, number, number] }
 
 export interface HaFrame {
+  /** Fim de partida: vaga de quem venceu (-1 = empate); `null` enquanto rola. */
+  over: number | null;
+  /** Ticks que faltam no modo com tempo (-1 = sem limite). */
+  left: number;
   snap: HaSnapshot;
   /** Última entrada processada de cada herói: o aparelho descarta o que já foi aplicado e refaz o resto. */
   acks: Record<number, number>;
@@ -78,7 +85,60 @@ export class HaNetSim {
   private readonly events: HaEvent[] = [];
   private evId = 0;
 
+  /** Bots: quem pensa e o número da próxima entrada. */
+  private readonly bots = new Map<number, { brain: HaBot; seq: number }>();
+  private rules: { killLimit: number; endTick: number } | null = null;
+  private over: number | null = null;
+
   constructor(readonly world: HaWorld) {}
+
+  /** Liga as regras do modo a partir de agora (abates para vencer e/ou tempo). Sem chamar, a partida não termina. */
+  setMode(mode: HaMode): void {
+    this.over = null;
+    this.rules = mode.killLimit > 0 || mode.seconds > 0
+      ? { killLimit: mode.killLimit, endTick: mode.seconds > 0 ? this.world.tick + Math.round(mode.seconds / HA_DT_S) : 0 }
+      : null;
+  }
+
+  /** Quem venceu (vaga; -1 = empate) ou `null` se ainda rola. */
+  get winner(): number | null {
+    return this.over;
+  }
+
+  /** Entra um herói controlado pela IA: joga como qualquer outro, só que as entradas saem do cérebro. */
+  addBot(id: number, feet: HaVec, yaw: number, kit: number, level: HaBotLevel): void {
+    this.join(id, feet, yaw, kit);
+    this.bots.set(id, { brain: new HaBot(level, id * 7919 + kit * 104729 + level), seq: 0 });
+  }
+
+  /** Um passo do cérebro de cada bot: sempre entra uma entrada (morto ou depois do fim, uma neutra). */
+  private feedBots(): void {
+    for (const [id, b] of this.bots) {
+      const s = this.slots.get(id);
+      const me = this.world.playerState(id);
+      if (!s || !me) continue;
+      if (s.dead > 0 || this.over !== null) {
+        this.pushInput(id, { seq: ++b.seq, mx: 0, mz: 0, yaw: me.yaw, jump: false });
+        continue;
+      }
+      const foes = this.others(id).map((o) => ({ id: o.tid, st: o.st }));
+      const inp = b.brain.think({ me, kit: s.kit, hp: s.hp, maxHp: s.maxHp, cd: [s.cdA[0], s.cdA[1], s.cdA[2]], foes });
+      this.pushInput(id, { seq: ++b.seq, ...inp });
+    }
+  }
+
+  /** Confere se o modo acabou: abates no limite ou tempo esgotado. */
+  private checkOver(): void {
+    const r = this.rules;
+    if (!r || this.over !== null) return;
+    let top = -1, topKills = -1, tie = false;
+    for (const [id, s] of this.slots) {
+      if (s.kills > topKills) { top = id; topKills = s.kills; tie = false; }
+      else if (s.kills === topKills) tie = true;
+    }
+    if (r.killLimit > 0 && topKills >= r.killLimit && !tie) this.over = top;
+    else if (r.endTick > 0 && this.world.tick >= r.endTick) this.over = tie ? -1 : top;
+  }
 
   /** `kit` (0 a 3) escolhe a classe e os poderes: ver `HA_KITS`. */
   join(id: number, feet: HaVec, yaw = 0, kit = id % 4): void {
@@ -93,6 +153,7 @@ export class HaNetSim {
   }
 
   leave(id: number): void {
+    this.bots.delete(id);
     this.world.removePlayer(id);
     this.slots.delete(id);
   }
@@ -114,7 +175,7 @@ export class HaNetSim {
     s.ack = input.seq;
     s.starved = 0;
     // Morto não anda nem soca (a gravidade continua): a mesma entrada neutra em todo mundo, previsão ou não.
-    const alive = s.dead === 0;
+    const alive = s.dead === 0 && this.over === null;
     if (alive && input.atk && s.cd === 0 && s.castIn === 0) this.startPunch(s);
     if (alive && input.ab && s.castIn === 0 && s.hitIn === 0) this.startCast(s, input.ab - 1);
     if (s.owed > 0) { s.owed--; return; } // já andou no lugar desta (repetição), só confirma
@@ -282,6 +343,7 @@ export class HaNetSim {
 
   /** Um passo de 1/60 s para todos. */
   tick(): void {
+    this.feedBots();
     for (const [id, s] of this.slots) {
       const next = s.queue.shift();
       if (next) {
@@ -303,6 +365,7 @@ export class HaNetSim {
       }
     }
     for (const [id, s] of this.slots) this.combatTick(id, s);
+    this.checkOver();
     // efeitos velhos saem da lista (o aparelho já viu ou perdeu o momento)
     while (this.events.length && this.world.tick - this.events[0]!.tick > HA_EVENT_TICKS) this.events.shift();
     this.world.step();
@@ -315,7 +378,8 @@ export class HaNetSim {
     for (const [id, s] of this.slots) acks[id] = s.ack + s.owed;
     const combat: Record<number, HaCombatView> = {};
     for (const [id, s] of this.slots) combat[id] = { hp: s.hp, act: s.act, kills: s.kills, guard: s.guard > 0, cd: [s.cdA[0], s.cdA[1], s.cdA[2]] };
-    return { snap: this.world.snapshot(), acks, combat, events: [...this.events] };
+    const left = this.rules && this.rules.endTick > 0 ? Math.max(0, this.rules.endTick - this.world.tick) : -1;
+    return { over: this.over, left, snap: this.world.snapshot(), acks, combat, events: [...this.events] };
   }
 }
 
@@ -351,4 +415,43 @@ export class HaPredictor {
   get pendingCount(): number {
     return this.pending.length;
   }
+}
+
+
+/** Quadro que cada aparelho recebe (~30 vezes por segundo). Números arredondados em milímetros. */
+export interface HaFrameMsg {
+  /** Tick do servidor. */
+  t: number;
+  /** Última entrada do próprio aparelho já aplicada. */
+  ack: number;
+  /** Heróis: [vaga, x, y, z, vx, vy, vz, yaw, noChão, vida, animação, abates, guarda, recargaQ, recargaE, recargaShift]. */
+  p: number[][];
+  /** Coisas: [id, x, y, z, qx, qy, qz, qw]. */
+  r: number[][];
+  /** Efeitos recentes: [id, tipo, quem, ax, ay, az, bx, by, bz]. O aparelho desenha os que ainda não viu. */
+  e: number[][];
+  /** Ticks que faltam no modo com tempo (ausente = sem limite). */
+  tl?: number;
+  /** Fim de partida: vaga de quem venceu (-1 = empate). Ausente enquanto rola. */
+  w?: number;
+}
+
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** Monta o quadro de `slot` (o servidor e o treino offline usam a mesma função, então a tela não distingue). */
+export function haFrameMsg(net: HaNetSim, slot: number | undefined): HaFrameMsg {
+  const f = net.frame();
+  const msg: HaFrameMsg = {
+    t: f.snap.tick,
+    ack: slot === undefined ? 0 : (f.acks[slot] ?? 0),
+    p: f.snap.players.map((p) => {
+      const c = f.combat[p.id];
+      return [p.id, r3(p.x), r3(p.y), r3(p.z), r3(p.vx), r3(p.vy), r3(p.vz), r3(p.yaw), p.grounded ? 1 : 0, c?.hp ?? 0, c?.act ?? 0, c?.kills ?? 0, c?.guard ? 1 : 0, c?.cd[0] ?? 0, c?.cd[1] ?? 0, c?.cd[2] ?? 0];
+    }),
+    e: f.events.map((v) => [v.id, v.kind, v.who, r3(v.a.x), r3(v.a.y), r3(v.a.z), r3(v.b.x), r3(v.b.y), r3(v.b.z)]),
+    r: f.snap.props.map((q) => [q.id, r3(q.x), r3(q.y), r3(q.z), r3(q.qx), r3(q.qy), r3(q.qz), r3(q.qw)]),
+  };
+  if (f.left >= 0) msg.tl = f.left;
+  if (f.over !== null) msg.w = f.over;
+  return msg;
 }

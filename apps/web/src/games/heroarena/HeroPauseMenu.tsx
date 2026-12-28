@@ -12,6 +12,8 @@ interface Props {
   onResume: () => void;
   onLeave: () => void;
   code: string;
+  /** Treino offline: sem sala, e o jogo fica parado enquanto o menu está aberto. */
+  training?: boolean;
   color?: string;
 }
 
@@ -25,7 +27,7 @@ const QUALITIES: Array<{ id: HeroQuality; label: string }> = [
  * Menu de pausa (Esc). O jogo online NÃO pausa: o mundo segue no servidor, então o menu avisa. Opções valem na hora
  * e ficam guardadas no aparelho.
  */
-export function HeroPauseMenu({ quality, onQuality, onResume, onLeave, code, color }: Props) {
+export function HeroPauseMenu({ quality, onQuality, onResume, onLeave, code, color, training }: Props) {
   const [page, setPage] = useState<Page>('main');
   const s = useHeroSettings();
 
@@ -35,12 +37,12 @@ export function HeroPauseMenu({ quality, onQuality, onResume, onLeave, code, col
         {page === 'main' && (
           <>
             <h1>Pausa</h1>
-            <p className="sub">Sala {code} · a partida continua para os outros</p>
+            <p className="sub">{training ? 'Treino · o jogo está parado' : `Sala ${code} · a partida continua para os outros`}</p>
             <div className="hx-stack">
               <button type="button" className="hx-btn block" onClick={onResume} autoFocus>Continuar</button>
               <button type="button" className="hx-btn alt block" onClick={() => setPage('options')}>Opções</button>
               <button type="button" className="hx-btn alt block" onClick={() => setPage('controls')}>Controles</button>
-              <button type="button" className="hx-btn danger block" onClick={() => setPage('leave')}>Sair da sala</button>
+              <button type="button" className="hx-btn danger block" onClick={() => setPage('leave')}>{training ? 'Sair do treino' : 'Sair da sala'}</button>
             </div>
           </>
         )}
@@ -122,10 +124,10 @@ export function HeroPauseMenu({ quality, onQuality, onResume, onLeave, code, col
 
         {page === 'leave' && (
           <>
-            <h1>Sair da sala?</h1>
-            <p className="sub">Você deixa a partida. Os outros continuam jogando.</p>
+            <h1>{training ? 'Sair do treino?' : 'Sair da sala?'}</h1>
+            <p className="sub">{training ? 'Você deixa o treino.' : 'Você deixa a partida. Os outros continuam jogando.'}</p>
             <div className="hx-stack">
-              <button type="button" className="hx-btn danger block" onClick={onLeave}>Sair da sala</button>
+              <button type="button" className="hx-btn danger block" onClick={onLeave}>{training ? 'Sair do treino' : 'Sair da sala'}</button>
               <button type="button" className="hx-btn alt block" onClick={() => setPage('main')}>Ficar</button>
             </div>
           </>

@@ -11,6 +11,11 @@ export interface HaCameraPose {
   pos: HaVec;
   /** Ponto para onde a câmera olha (o ombro do herói, não o meio do corpo: o herói fica de lado na tela). */
   look: HaVec;
+  /** Pivô (dentro do herói) e onde a câmera ficaria sem parede: o web suaviza a distância entre os dois. */
+  pivot: HaVec;
+  want: HaVec;
+  /** Fração (0 a 1) do caminho pivô -> `want` que a colisão deixou livre. */
+  free: number;
 }
 
 /**
@@ -35,7 +40,7 @@ export function haCameraPose(world: HaWorld, feet: HaVec, yaw: number, pitch: nu
   const dist = Math.hypot(dx, dy, dz);
   const dir = { x: dx / dist, y: dy / dist, z: dz / dist };
   const hit = world.rayCast(pivot, dir, dist, excludeId);
-  if (hit === null) return { pos: want, look };
+  if (hit === null) return { pos: want, look, pivot, want, free: 1 };
   const d = Math.max(hit - HA_CAM.margin, 0.35);
-  return { pos: { x: pivot.x + dir.x * d, y: pivot.y + dir.y * d, z: pivot.z + dir.z * d }, look };
+  return { pos: { x: pivot.x + dir.x * d, y: pivot.y + dir.y * d, z: pivot.z + dir.z * d }, look, pivot, want, free: d / dist };
 }

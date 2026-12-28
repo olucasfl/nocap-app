@@ -4,6 +4,7 @@ import { CODE_RE, createRoom, joinErrorMessage, joinRoom, leaveRoom, sendRoom, u
 import { HeroOnlinePlay } from './HeroOnlinePlay';
 import { HeroHangar } from './HeroHangar';
 import { ALL_HEROES } from './heroInfo';
+import { HA_BOT_LEVELS, HA_MODES } from '@nocap/games/heroarena';
 import { ensureHeroFonts } from './fonts';
 import './theme.css';
 
@@ -36,6 +37,7 @@ export function HeroArenaRoomPage() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [lvl, setLvl] = useState(() => Number(sessionStorage.getItem('ha-bot-level') ?? 1));
   useEffect(() => { ensureHeroFonts(); }, []);
 
   const run = async (fn: () => Promise<void>) => {
@@ -76,7 +78,7 @@ export function HeroArenaRoomPage() {
               />
               <button type="button" className="hx-btn alt block" disabled={busy || !CODE_RE.test(code)} onClick={() => void run(() => joinRoom(code))}>Entrar</button>
               {err && <p className="hx-err" role="alert">{err}</p>}
-              <Link to="/fox-cap/heroi-teste" className="hx-btn alt block" style={{ display: 'grid', placeItems: 'center', textDecoration: 'none' }}>Treinar sozinho</Link>
+              <Link to="/fox-cap/heroi-treino" className="hx-btn alt block" style={{ display: 'grid', placeItems: 'center', textDecoration: 'none' }}>Treinar contra bots</Link>
             </section>
             <section className="hx-heroes" aria-label="Os heróis">
               {ALL_HEROES.map((h) => <HeroCard key={h.kind} h={h} />)}
@@ -103,6 +105,12 @@ export function HeroArenaRoomPage() {
     takenBy.set(kk, [...(takenBy.get(kk) ?? []), m.username]);
   }
 
+  const bots = info?.bots ?? [];
+  const lobby = snap.phase === 'lobby';
+  const level = lvl;
+  const setLevel = (n: number) => { sessionStorage.setItem('ha-bot-level', String(n)); setLvl(n); };
+  const used = snap.members.length + bots.length;
+
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(snap.code);
@@ -124,7 +132,7 @@ export function HeroArenaRoomPage() {
         </header>
         <div className="hx-row">
           <section className="hx-box hx-menu" aria-label="Jogadores">
-            <h2>Jogadores ({snap.members.length})</h2>
+            <h2>Jogadores ({used}/8)</h2>
             <ul className="hx-roster">
               {snap.members.map((m) => {
                 const h = ALL_HEROES[kitOfMember(m.id)]!;
@@ -136,12 +144,54 @@ export function HeroArenaRoomPage() {
                   </li>
                 );
               })}
+              {bots.map((b) => {
+                const h = ALL_HEROES[b.kit]!;
+                return (
+                  <li key={b.id} style={{ ['--c' as string]: h.color }}>
+                    <span className="nm">Bot {h.name}</span>
+                    <span className="hx-pill alt">{HA_BOT_LEVELS[b.level]}</span>
+                    {isHost && lobby && <button type="button" className="hx-x" aria-label={`Tirar o bot ${h.name}`} onClick={() => sendRoom('habot', { op: 'remove', id: b.id })}>Tirar</button>}
+                  </li>
+                );
+              })}
             </ul>
+            {lobby && isHost && (
+              <div className="hx-botbar" aria-label="Bots">
+                <div className="hx-seg" role="radiogroup" aria-label="Dificuldade dos bots">
+                  {HA_BOT_LEVELS.map((n, i) => (
+                    <button key={n} type="button" role="radio" aria-checked={level === i} className={level === i ? 'on' : ''} onClick={() => setLevel(i)}>{n}</button>
+                  ))}
+                </div>
+                <div className="hx-stack">
+                  <button type="button" className="hx-btn alt block" disabled={used >= 8} onClick={() => sendRoom('habot', { op: 'add', level })}>Adicionar bot</button>
+                  <button type="button" className="hx-btn alt block" disabled={used >= 8} onClick={() => sendRoom('habot', { op: 'fill', to: 4, level })}>Completar com bots (até 4)</button>
+                </div>
+              </div>
+            )}
             <div className="hx-stack" style={{ marginTop: 14 }}>
-              {snap.phase === 'lobby' && isHost && <button type="button" className="hx-btn block" onClick={() => sendRoom('start')}>Começar</button>}
+              {lobby && (
+                <div className="hx-modes" role="radiogroup" aria-label="Modo de jogo">
+                  {HA_MODES.map((m) => (
+                    <button key={m.id} type="button" role="radio" aria-checked={snap.mode === m.id} disabled={!isHost} className={`hx-opt${snap.mode === m.id ? ' on' : ''}`} onClick={() => sendRoom('configure', { mode: m.id })}>
+                      <b>{m.name}</b>
+                      <span>{m.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {lobby && isHost && <button type="button" className="hx-btn block" onClick={() => sendRoom('start')}>Começar</button>}
               {snap.phase === 'lobby' && !isHost && <p className="hx-wait hx-pulse">Esperando o líder começar</p>}
               {snap.phase === 'show' && <p className="hx-wait hx-pulse">Começando</p>}
-              {snap.phase === 'final' && <p className="hx-wait">Sessão encerrada.</p>}
+              {snap.phase === 'final' && info?.result && (
+                <div className="hx-result" aria-label="Resultado">
+                  <h3>{info.result.winner ? `${info.result.winner} venceu` : 'Empate'}</h3>
+                  <ol>
+                    {info.result.rows.map((r, i) => <li key={`${r.name}${i}`}><span>{r.name}</span><b>{r.kills}</b></li>)}
+                  </ol>
+                </div>
+              )}
+              {snap.phase === 'final' && isHost && <button type="button" className="hx-btn block" onClick={() => sendRoom('haback')}>Voltar para a sala</button>}
+              {snap.phase === 'final' && !isHost && <p className="hx-wait hx-pulse">Esperando o líder</p>}
               <button type="button" className="hx-btn alt block" onClick={() => void leaveRoom()}>Sair</button>
             </div>
           </section>

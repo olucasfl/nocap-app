@@ -21,10 +21,14 @@ export interface HudData {
   board: Array<{ slot: number; hp: number; kills: number }>;
   /** Mouse capturado? Sem isso o clique ainda não vira soco, então o HUD lembra a pessoa. */
   locked: boolean;
+  /** Segundos que faltam no modo com tempo (-1 = sem limite). */
+  left: number;
+  /** Fim de partida: vaga de quem venceu (-1 = empate); `null` enquanto rola. */
+  winner: number | null;
 }
 
 export const EMPTY_HUD: HudData = {
-  hp: 100, kills: 0, cd: [0, 0, 0], guard: false, ping: 0, err: 0, worst: 0, pending: 0, board: [], locked: false,
+  hp: 100, kills: 0, cd: [0, 0, 0], guard: false, ping: 0, err: 0, worst: 0, pending: 0, board: [], locked: false, left: -1, winner: null,
 };
 
 interface Props {
@@ -36,6 +40,12 @@ interface Props {
   touch: boolean;
   showBoard: boolean;
   onMenu: () => void;
+  /** Meta de abates do modo (0 = sem meta). */
+  killLimit: number;
+  /** Botões da tela de fim: `onAgain` só no treino; a sala volta sozinha ao lobby. */
+  onAgain?: () => void;
+  onLeave: () => void;
+  leaveLabel: string;
 }
 
 /** Ícone de cada poder (SVG simples, na cor do herói): dano, defesa e movimento. */
@@ -74,7 +84,7 @@ function Card({ k, name, ticks, total, color, on }: { k: 'Q' | 'E' | 'Shift'; na
 }
 
 /** HUD da Arena de Heróis: placa do herói com vida, poderes com recarga, mira, aviso de dano e placar (TAB). */
-export function HeroHud({ mySlot, code, names, data, perf, touch, showBoard, onMenu }: Props) {
+export function HeroHud({ mySlot, code, names, data, perf, touch, showBoard, onMenu, killLimit, onAgain, onLeave, leaveLabel }: Props) {
   const info = heroInfoOf(mySlot);
   const st = useHeroSettings();
   const kit = haKit(kitOfSlot(mySlot)).abilities;
@@ -130,7 +140,7 @@ export function HeroHud({ mySlot, code, names, data, perf, touch, showBoard, onM
           <span className="chip"><kbd>TAB</kbd> placar</span>
           <button type="button" className="chip btn" onClick={onMenu}><kbd>ESC</kbd> menu</button>
         </div>
-        <div className="room">Sala <b>{code}</b></div>
+        {code && <div className="room">Sala <b>{code}</b></div>}
         {perf && (
           <div className="hx-perf">
             ping {Math.round(data.ping)} ms · erro {(data.err * 100).toFixed(1)} cm (pior {(data.worst * 100).toFixed(0)}) · fila {data.pending}
@@ -138,7 +148,14 @@ export function HeroHud({ mySlot, code, names, data, perf, touch, showBoard, onM
         )}
       </div>
 
-      {!dead && <div className="hx-cross"><i /><i /><i /><i /></div>}
+      {(data.left >= 0 || killLimit > 0) && data.winner === null && (
+        <div className="hx-timer">
+          {data.left >= 0 && <b>{Math.floor(data.left / 60)}:{String(data.left % 60).padStart(2, '0')}</b>}
+          {killLimit > 0 && <span>Meta: {killLimit} abates</span>}
+        </div>
+      )}
+
+      {!dead && data.winner === null && <div className="hx-cross"><i /><i /><i /><i /></div>}
 
       {!touch && <div className="hx-abil" style={{ ['--c' as string]: info.color }}>
         <Card k="Q" name={kit[0].name} ticks={data.cd[0]} total={kit[0].cd} color={info.color} on={false} />
@@ -157,7 +174,32 @@ export function HeroHud({ mySlot, code, names, data, perf, touch, showBoard, onM
         </div>
       )}
 
-      {showBoard && (
+      {data.winner !== null && (
+        <div className="hx-end" role="dialog" aria-label="Fim da partida">
+          <div className="box">
+            <h2>{data.winner === mySlot ? 'Vitória' : data.winner < 0 ? 'Empate' : 'Fim da partida'}</h2>
+            <p>{data.winner < 0 ? 'Ninguém abriu vantagem.' : data.winner === mySlot ? 'Você venceu a arena.' : `${names.get(data.winner) ?? heroInfoOf(data.winner).name} venceu.`}</p>
+            <table>
+              <thead><tr><th>Jogador</th><th>Herói</th><th>Abates</th></tr></thead>
+              <tbody>
+                {board.map((r) => (
+                  <tr key={r.slot} className={r.slot === mySlot ? 'me' : ''}>
+                    <td>{names.get(r.slot) ?? `Herói ${r.slot + 1}`}</td>
+                    <td style={{ color: heroInfoOf(r.slot).color }}>{heroInfoOf(r.slot).name}</td>
+                    <td>{r.kills}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="act">
+              {onAgain ? <button type="button" className="hx-btn" onClick={onAgain}>Jogar de novo</button> : <p className="hx-wait hx-pulse">Voltando para a sala</p>}
+              <button type="button" className="hx-btn alt" onClick={onLeave}>{leaveLabel}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showBoard && data.winner === null && (
         <div className="hx-score">
           <h2>Placar</h2>
           <table>

@@ -34,7 +34,7 @@ const PATH_GAMES: [RegExp, string][] = [
   [/^\/words(\/|$)/, 'words'],
   [/^\/minigolf(\/|$)/, 'minigolf'],
   [/^\/nighthunt(\/|$)/, 'nighthunt'],
-  [/^\/fox-cap\/heroi-(sala|teste)(\/|$)/, 'heroarena'],
+  [/^\/fox-cap\/heroi-(sala|teste|treino)(\/|$)/, 'heroarena'],
   [/^\/mesa\/impostor(\/|$)/, 'impostor'],
   [/^\/mesa\/mimica(\/|$)/, 'mimica'],
   [/^\/fox-cap\/desmorona(\/|$)/, 'desmorona'],

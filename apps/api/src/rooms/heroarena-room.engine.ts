@@ -1,17 +1,23 @@
 import {
   HA_DT,
   HA_KITS,
+  HA_KIT_NAMES,
+  HA_MODES,
   HA_SPAWNS,
   HaNetSim,
   HaWorld,
+  haFrameMsg,
   haInit,
   haLoadArena,
+  haMode,
+  type HaBotLevel,
+  type HaFrameMsg,
   type HaInput,
 } from '@nocap/games/heroarena';
 import { ColorRoomEngine, RoomError, type AnySettings, type EngineOptions, type FinalRow } from './color-room.engine';
 
 const HA_KIT_COUNT = HA_KITS.length;
-/** Quantas pessoas cabem (jogam todas: sem bots nesta fase). */
+/** Quantos heróis cabem na arena, pessoas e bots juntos. */
 export const HEROARENA_ROOM_MAX = 8;
 /** Contagem antes de soltar os heróis (ms). */
 export const HEROARENA_COUNTDOWN_MS = 3000;
@@ -20,9 +26,10 @@ const MAX_CATCHUP = 6;
 const STEP_MS = HA_DT * 1000;
 /** Mais que isto de entradas por pacote é lixo (um aparelho manda 1 por tick). */
 const MAX_BATCH = 8;
+/** Placar do fim da partida na tela antes de a sala fechar a rodada (ms). */
+const END_SHOW_MS = 9000;
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /**
  * Lê uma entrada que veio da rede: `[seq, mx, mz, yaw, jump, atk, ab]` (`atk` e `ab`, o poder 1 (Q), 2 (E) ou 3 (Shift), são opcionais). Qualquer coisa fora disto é descartada (nunca se
@@ -35,30 +42,16 @@ export function haParseInput(raw: unknown): HaInput | null {
   return { seq, mx, mz, yaw, jump: jump === 1 || jump === true, atk: atk === 1 || atk === true, ab: ab === 1 || ab === 2 || ab === 3 ? ab : 0 };
 }
 
-/** Quadro que cada aparelho recebe (~30 vezes por segundo). Números arredondados em milímetros. */
-export interface HaFrameMsg {
-  /** Tick do servidor. */
-  t: number;
-  /** Última entrada do próprio aparelho já aplicada. */
-  ack: number;
-  /** Heróis: [vaga, x, y, z, vx, vy, vz, yaw, noChão, vida, animação, abates, guarda, recargaQ, recargaE, recargaShift]. */
-  p: number[][];
-  /** Coisas: [id, x, y, z, qx, qy, qz, qw]. */
-  r: number[][];
-  /** Efeitos recentes: [id, tipo, quem, ax, ay, az, bx, by, bz]. O aparelho desenha os que ainda não viu. */
-  e: number[][];
-}
-
 /**
  * A sala da Arena de Heróis (spec 093, fases 1 e 2): o servidor roda o `HaNetSim` a 60 Hz (uma entrada por herói por tick) e
- * transmite o quadro cerca de 30 vezes por segundo. Cada aparelho prevê só o próprio herói. Sem ranking, sem bots e
- * sem histórico nesta fase; o líder encerra quando quiser.
+ * transmite o quadro cerca de 30 vezes por segundo. Cada aparelho prevê só o próprio herói. Sem ranking e sem histórico; o líder
+ * escolhe o modo, pode pôr bots (fase 5) e encerra quando quiser.
  */
 export class HeroArenaRoomEngine extends ColorRoomEngine {
   override readonly game = 'heroarena' as const;
   override readonly persistable = false;
   protected override readonly answerPhase = 'play' as const;
-  protected override readonly modes: readonly string[] = ['livre'];
+  protected override readonly modes: readonly string[] = HA_MODES.map((m) => m.id);
   protected override readonly minPlayers = 1;
 
   private net: HaNetSim | null = null;
@@ -66,23 +59,72 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
   private readonly slotOf = new Map<string, number>();
   /** Herói (0 a 3) que cada pessoa escolheu no lobby; sem escolha vale a ordem de entrada. */
   private readonly picks = new Map<string, number>();
+  /** Heróis controlados pela IA (só o líder mexe, no lobby). A vaga vem depois da das pessoas. */
+  private readonly botSlot = new Map<string, number>();
+  private bots: Array<{ id: string; kit: number; level: HaBotLevel }> = [];
+  private botSeq = 0;
+  /** Resultado da última partida (para a tela do fim e do lobby). */
+  private result: { winner: string; rows: Array<{ name: string; kit: number; kills: number; bot: boolean }> } | null = null;
+  /** Quando o fim da partida foi visto: a sala fica uns segundos mostrando o placar antes de fechar. */
+  private overAt = 0;
   private startAt = 0;
   private dirty = false;
 
   constructor(opts: EngineOptions) {
     super({ ...opts, maxPlayers: HEROARENA_ROOM_MAX });
-    this.mode = 'livre';
+    this.mode = 'treino';
     this.settings = { rounds: 1 } as unknown as AnySettings;
   }
 
   protected override validSettings(_merged: Record<string, unknown>, mode: string): boolean {
-    return mode === 'livre';
+    return this.modes.includes(mode);
+  }
+
+  private humans() {
+    return [...this.members.values()].filter((m) => m.connected);
+  }
+
+  /** Líder mexe nos bots no lobby: `add` (um), `remove` (um) ou `fill` (completa até `to` heróis). */
+  botOp(id: string, raw: unknown): void {
+    this.requireHost(id);
+    this.requirePhase('lobby');
+    const m = (raw ?? {}) as { op?: unknown; kit?: unknown; level?: unknown; id?: unknown; to?: unknown };
+    const level = m.level === 0 || m.level === 1 || m.level === 2 ? (m.level as HaBotLevel) : 1;
+    const room = () => HEROARENA_ROOM_MAX - this.humans().length - this.bots.length;
+    const add = (kit?: number) => {
+      if (room() <= 0) throw new RoomError('A arena está cheia');
+      const k = kit !== undefined ? kit : (this.humans().length + this.bots.length + 1) % HA_KIT_COUNT;
+      this.bots.push({ id: `bot${++this.botSeq}`, kit: k, level });
+    };
+    if (m.op === 'add') {
+      if (m.kit !== undefined && (typeof m.kit !== 'number' || !Number.isInteger(m.kit) || m.kit < 0 || m.kit >= HA_KIT_COUNT)) throw new RoomError('Herói inválido');
+      add(m.kit as number | undefined);
+    } else if (m.op === 'remove') {
+      const i = this.bots.findIndex((b) => b.id === m.id);
+      if (i < 0) throw new RoomError('Esse bot não está na sala');
+      this.bots.splice(i, 1);
+    } else if (m.op === 'fill') {
+      const to = typeof m.to === 'number' && Number.isInteger(m.to) ? Math.min(Math.max(m.to, 2), HEROARENA_ROOM_MAX) : 4;
+      while (this.humans().length + this.bots.length < to && room() > 0) add();
+    } else if (m.op === 'level') {
+      const b = this.bots.find((x) => x.id === m.id);
+      if (!b) throw new RoomError('Esse bot não está na sala');
+      b.level = level;
+    } else throw new RoomError('Pedido inválido');
+  }
+
+  /** O líder volta ao lobby depois do fim da partida. */
+  backToLobby(id: string): void {
+    this.requireHost(id);
+    this.requirePhase('final');
+    this.reset();
   }
 
   override start(id: string) {
     this.requireHost(id);
     this.requirePhase('lobby');
-    if ([...this.members.values()].filter((m) => m.connected).length < 1) throw new RoomError('Falta gente na sala');
+    if (this.humans().length < 1) throw new RoomError('Falta gente na sala');
+    if (this.humans().length + this.bots.length < 2) throw new RoomError('Ponha pelo menos um bot ou chame alguém');
     this.committed.clear();
     this.rematchVotes.clear();
     this.seed = this.newSeed();
@@ -98,6 +140,8 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
     haLoadArena(world, true);
     this.net = new HaNetSim(world);
     this.slotOf.clear();
+    this.result = null;
+    this.overAt = 0;
     let slot = 0;
     for (const m of [...this.members.values()].filter((x) => x.connected).sort((a, b) => a.joinedAt - b.joinedAt)) {
       slot++;
@@ -105,6 +149,14 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
       const sp = HA_SPAWNS[(slot - 1) % HA_SPAWNS.length]!;
       this.net.join(slot, sp, Math.atan2(-sp.x, sp.z), this.kitOf(m.id));
     }
+    for (const b of this.bots) {
+      slot++;
+      if (slot > HEROARENA_ROOM_MAX) break;
+      this.botSlot.set(b.id, slot);
+      const sp = HA_SPAWNS[(slot - 1) % HA_SPAWNS.length]!;
+      this.net.addBot(slot, sp, Math.atan2(-sp.x, sp.z), b.kit, b.level);
+    }
+    this.net.setMode(haMode(this.mode));
     this.startAt = this.gnow() + HEROARENA_COUNTDOWN_MS;
     this.phase = 'show';
     this.phaseEndsAt = this.startAt;
@@ -143,6 +195,7 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
     this.net?.world.free();
     this.net = null;
     this.slotOf.clear();
+    this.botSlot.clear();
   }
 
   override leave(id: string) {
@@ -191,9 +244,33 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
     while (this.net.world.tick < want && n++ < MAX_CATCHUP) this.net.tick();
     // se atrasou demais, descarta o atraso (não corre atrás do tempo perdido)
     if (this.net.world.tick < want - 30) this.startAt = t - this.net.world.tick * STEP_MS;
+    if (this.net.winner !== null) {
+      if (this.overAt === 0) this.overAt = t;
+      // placar na tela por uns segundos e a sala fecha a partida
+      else if (t - this.overAt > END_SHOW_MS) {
+        this.saveResult();
+        this.phase = 'final';
+        this.phaseEndsAt = null;
+        this.dropWorld();
+        return true;
+      }
+    }
     const d = this.dirty;
     this.dirty = false;
     return d;
+  }
+
+  /** Guarda quem venceu e os abates de cada um antes de fechar o mundo. */
+  private saveResult(): void {
+    if (!this.net) return;
+    const f = haFrameMsg(this.net, undefined);
+    const nameOf = (slot: number) => {
+      for (const [id, s] of this.slotOf) if (s === slot) return { name: this.members.get(id)?.username ?? 'Jogador', bot: false, kit: this.kitOf(id) };
+      for (const [bid, s] of this.botSlot) if (s === slot) { const b = this.bots.find((x) => x.id === bid)!; return { name: `Bot ${HA_KIT_NAMES[b.kit]}`, bot: true, kit: b.kit }; }
+      return { name: 'Herói', bot: false, kit: 0 };
+    };
+    const rows = f.p.map((r) => ({ ...nameOf(r[0]!), kills: r[11] ?? 0 })).sort((a, b) => b.kills - a.kills);
+    this.result = { winner: f.w === undefined || f.w < 0 ? '' : nameOf(f.w).name, rows };
   }
 
   /** A sala está com a partida viva (o quadro `has` sai daqui). */
@@ -204,18 +281,7 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
   /** Mede quanto custa um tick (ms, média móvel): vai no snapshot para ver a carga com gente de verdade. */
   frameFor(id: string): HaFrameMsg | null {
     if (!this.net) return null;
-    const slot = this.slotOf.get(id);
-    const f = this.net.frame();
-    return {
-      t: f.snap.tick,
-      ack: slot === undefined ? 0 : (f.acks[slot] ?? 0),
-      p: f.snap.players.map((p) => {
-        const c = f.combat[p.id];
-        return [p.id, r3(p.x), r3(p.y), r3(p.z), r3(p.vx), r3(p.vy), r3(p.vz), r3(p.yaw), p.grounded ? 1 : 0, c?.hp ?? 0, c?.act ?? 0, c?.kills ?? 0, c?.guard ? 1 : 0, c?.cd[0] ?? 0, c?.cd[1] ?? 0, c?.cd[2] ?? 0];
-      }),
-      e: f.events.map((v) => [v.id, v.kind, v.who, r3(v.a.x), r3(v.a.y), r3(v.a.z), r3(v.b.x), r3(v.b.y), r3(v.b.z)]),
-      r: f.snap.props.map((q) => [q.id, r3(q.x), r3(q.y), r3(q.z), r3(q.qx), r3(q.qy), r3(q.qz), r3(q.qw)]),
-    };
+    return haFrameMsg(this.net, this.slotOf.get(id));
   }
 
   override finalRows(): FinalRow[] {
@@ -226,7 +292,12 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
     return {
       heroarena: {
         startAt: this.phase === 'lobby' ? null : this.startAt,
-        roster: [...this.slotOf.entries()].map(([id, slot]) => ({ slot, id, name: this.members.get(id)?.username ?? '', kit: this.kitOf(id) })),
+        roster: [
+          ...[...this.slotOf.entries()].map(([id, slot]) => ({ slot, id, name: this.members.get(id)?.username ?? '', kit: this.kitOf(id) })),
+          ...this.bots.filter((b) => this.botSlot.has(b.id)).map((b) => ({ slot: this.botSlot.get(b.id)!, id: b.id, name: `Bot ${HA_KIT_NAMES[b.kit]}`, kit: b.kit, bot: true })),
+        ],
+        bots: this.bots.map((b) => ({ id: b.id, kit: b.kit, level: b.level })),
+        result: this.result,
         picks: [...this.members.values()].filter((m) => m.connected).map((m) => ({ id: m.id, kit: this.kitOf(m.id) })),
         hz: 1000 / STEP_MS,
       },
@@ -237,4 +308,5 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
 /** Inicia o WebAssembly do Rapier: chame uma vez ao subir o servidor, antes de aceitar salas. */
 export const heroArenaReady = (): Promise<void> => haInit();
 
+export type { HaFrameMsg };
 export { RoomError };

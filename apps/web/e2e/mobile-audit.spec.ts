@@ -27,6 +27,9 @@ async function openHeroRoom(page: Page, play: boolean): Promise<void> {
   await page.getByRole('button', { name: 'Criar sala' }).click();
   await page.locator('[data-testid=ha-code]').waitFor({ timeout: 15_000 });
   await page.waitForTimeout(1500);
+  // com bots: o lobby mostra a lista, o modo e os controles do líder; a partida precisa de pelo menos 2 heróis
+  await page.getByRole('button', { name: /Completar com bots/ }).click();
+  await page.waitForTimeout(500);
   if (play) {
     await page.getByRole('button', { name: 'Começar' }).click();
     await page.locator('.hx-hud').waitFor({ timeout: 60_000 });
@@ -97,6 +100,7 @@ export const GROUPS: Record<string, [string, string, Act?][]> = {
     ['bola', '/fox-cap/bola'],
     ['counter-fox', '/fox-cap/counter-fox'],
     ['heroi-sala', '/fox-cap/heroi-sala'],
+    ['heroi-treino', '/fox-cap/heroi-treino'],
   ],
   // precisa do servidor de salas de verdade em :3333 (o mock de HTTP não fala Colyseus): ver `HEROARENA_ROOM` abaixo
   heroarena: [

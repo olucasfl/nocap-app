@@ -153,3 +153,71 @@ describe('escolha de herói', () => {
   });
 });
 
+
+describe('bots e modos', () => {
+  const snapOf = (room: HeroArenaRoomEngine) =>
+    (room as unknown as { extraSnapshot(): { heroarena: { roster: { id: string; bot?: boolean; kit: number }[]; bots: { id: string; kit: number; level: number }[]; result: { winner: string; rows: { kills: number }[] } | null } } }).extraSnapshot().heroarena;
+
+  it('sozinho não começa sem bot; com um bot começa e o bot aparece no quadro', () => {
+    let t = T0;
+    const room = new HeroArenaRoomEngine({ code: 'ABCD', now: () => t, newSeed: () => 's' });
+    room.join('ana', 'ana');
+    expect(() => room.start('ana')).toThrow(RoomError);
+    room.botOp('ana', { op: 'add', kit: 2, level: 2 });
+    expect(snapOf(room).bots).toEqual([{ id: 'bot1', kit: 2, level: 2 }]);
+    room.start('ana');
+    t += HEROARENA_COUNTDOWN_MS + 5;
+    room.tick();
+    const fr = room.frameFor('ana')!;
+    expect(fr.p).toHaveLength(2);
+    const bot = snapOf(room).roster.find((r) => r.bot)!;
+    expect(bot.kit).toBe(2);
+    for (let i = 0; i < 300; i++) { t += 17; room.tick(); }
+    const later = room.frameFor('ana')!;
+    expect(later.p[1]![1]).not.toBe(fr.p[1]![1]); // o bot anda sozinho
+  });
+
+  it('só o líder mexe nos bots; completa até o total; respeita a capacidade', () => {
+    const room = new HeroArenaRoomEngine({ code: 'ABCD', now: () => T0, newSeed: () => 's' });
+    room.join('ana', 'ana');
+    room.join('bia', 'bia');
+    expect(() => room.botOp('bia', { op: 'add' })).toThrow(RoomError);
+    room.botOp('ana', { op: 'fill', to: 5, level: 0 });
+    expect(snapOf(room).bots).toHaveLength(3);
+    room.botOp('ana', { op: 'fill', to: 99 });
+    expect(snapOf(room).bots).toHaveLength(6);
+    expect(() => room.botOp('ana', { op: 'add' })).toThrow(RoomError);
+    room.botOp('ana', { op: 'remove', id: 'bot2' });
+    expect(snapOf(room).bots.find((b) => b.id === 'bot2')).toBeUndefined();
+    expect(() => room.botOp('ana', { op: 'add', kit: 9 })).toThrow(RoomError);
+    expect(() => room.botOp('ana', { op: 'zzz' })).toThrow(RoomError);
+  });
+
+  it('o modo vem do configure e vale só no lobby; modo inválido é recusado', () => {
+    const room = new HeroArenaRoomEngine({ code: 'ABCD', now: () => T0, newSeed: () => 's' });
+    room.join('ana', 'ana');
+    room.configure('ana', { mode: 'abates' });
+    expect((room as unknown as { mode: string }).mode).toBe('abates');
+    expect(() => room.configure('ana', { mode: 'livre' })).toThrow(RoomError);
+  });
+
+  it('modo com tempo: a partida acaba, mostra o placar e a sala vai para o fim com o resultado', () => {
+    let t = T0;
+    const room = new HeroArenaRoomEngine({ code: 'ABCD', now: () => t, newSeed: () => 's' });
+    room.join('ana', 'ana');
+    room.configure('ana', { mode: 'tempo' });
+    room.botOp('ana', { op: 'add', kit: 3, level: 2 });
+    room.start('ana');
+    t += HEROARENA_COUNTDOWN_MS + 5;
+    room.tick();
+    let n = 0;
+    while (room.currentPhase === 'play' && n++ < 60 * 220 * 3) { t += 17; room.tick(); }
+    expect(room.currentPhase).toBe('final');
+    const res = snapOf(room).result!;
+    expect(res.rows).toHaveLength(2);
+    // de volta ao lobby: só o líder
+    expect(() => room.backToLobby('zed')).toThrow();
+    room.backToLobby('ana');
+    expect(room.currentPhase).toBe('lobby');
+  });
+});

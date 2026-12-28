@@ -93,8 +93,11 @@ export class HeroFx {
       this.plates.set(slot, p);
     }
     p.seen = performance.now();
-    const show = on && dist < 55 && frac > 0;
+    // fora da tela (ou atrás da câmera) a placa some: antes ela ficava a centenas de pixels da borda, invisível mas presente
+    const inView = x > 70 && x < window.innerWidth - 70 && y > 30 && y < window.innerHeight + 20;
+    const show = on && inView && dist < 55 && frac > 0;
     p.el.style.opacity = show ? String(Math.max(0.35, 1 - dist / 70)) : '0';
+    p.el.style.visibility = show ? 'visible' : 'hidden'; // fora da tela não ocupa nem entra na leitura de tela
     const sc = Math.max(0.6, Math.min(1.1, 14 / dist + 0.35));
     p.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%) scale(${sc})`;
     if (p.name.textContent !== name) p.name.textContent = name;

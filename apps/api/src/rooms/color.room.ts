@@ -1179,6 +1179,26 @@ export class HeroArenaRoom extends ColorRoom {
         this.fail(c, e instanceof RoomError ? e : 'Não deu para escolher o herói');
       }
     });
+    this.onMessage('habot', (c, m) => {
+      const id = (c.userData as AuthData | undefined)?.id;
+      if (!id) return;
+      try {
+        engine().botOp(id, m);
+        this.publish();
+      } catch (e) {
+        this.fail(c, e instanceof RoomError ? e : 'Não deu para mexer nos bots');
+      }
+    });
+    this.onMessage('haback', (c) => {
+      const id = (c.userData as AuthData | undefined)?.id;
+      if (!id) return;
+      try {
+        engine().backToLobby(id);
+        this.publish();
+      } catch (e) {
+        this.fail(c, e instanceof RoomError ? e : 'Não deu para voltar ao lobby');
+      }
+    });
     this.onMessage('haend', (c) => {
       const id = (c.userData as AuthData | undefined)?.id;
       if (!id) return;

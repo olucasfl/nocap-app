@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  HA_ACT, HA_COMBAT, HA_DT, haKit, HaPredictor, HaWorld, haCameraPose, haInit, haLoadArena,
+  HA_ACT, HA_COMBAT, HA_DT, haKit, haMode, HaPredictor, HaWorld, haCameraPose, haInit, haLoadArena,
   type HaAct, type HaInput, type HaPlayerState, type HaPropState,
 } from '@nocap/games/heroarena';
-import { currentRtt, leaveRoom, sendRoomQuiet, subscribeRoom, useRoom } from '@/lib/rooms';
+import { useRoom, type HeroArenaRoomState } from '@/lib/rooms';
+import { roomLink, type HeroLink } from './heroLink';
 import { HeroScene, readHeroQuality, type HeroQuality } from './HeroScene';
 import { kitOfSlot, setSlotKits } from './HeroGear';
 import { HeroHud, EMPTY_HUD, type HudData } from './HeroHud';
@@ -17,7 +18,7 @@ import { getHeroSettings, useHeroSettings } from './settings';
 import './theme.css';
 
 /** Quadro do servidor (`has`): ver `HaFrameMsg` na sala. */
-interface Frame { t: number; ack: number; p: number[][]; r: number[][]; e?: number[][]; at: number }
+interface Frame { t: number; ack: number; p: number[][]; r: number[][]; e?: number[][]; at: number; tl?: number; w?: number }
 
 /** Os outros heróis e as coisas são desenhados este tanto de tempo no passado, para sempre haver dois quadros para misturar. */
 const INTERP_MS = 100;
@@ -53,7 +54,14 @@ function bracket(frames: Frame[], at: number): { a: Frame; b: Frame; k: number }
  * (previsão, sem esperar a rede), confere a cada quadro (`reconcile`) e mostra os outros 100 ms no passado, misturando
  * dois quadros. O erro de previsão não vira salto: vira um deslocamento que some em ~0,2 s.
  */
-export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
+export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onAgain, mode: modeProp }: {
+  mySlot: number;
+  /** Treino offline: de onde vêm os quadros (sem isso, a sala). */
+  link?: HeroLink;
+  roster?: HeroArenaRoomState['roster'];
+  onAgain?: () => void;
+  mode?: string;
+}) {
   const cv = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<HeroScene | null>(null);
   const fxEl = useRef<HTMLDivElement>(null);
@@ -68,9 +76,15 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
   const snap = useRoom((s) => s.snapshot);
   const names = new Map<number, string>();
   const byId = new Map((snap?.members ?? []).map((m) => [m.id, m.username]));
-  for (const r of snap?.heroarena?.roster ?? []) names.set(r.slot, byId.get(r.id) ?? r.name);
+  const roster = rosterProp ?? snap?.heroarena?.roster ?? [];
+  for (const r of roster) names.set(r.slot, byId.get(r.id) ?? r.name);
   namesRef.current = names;
-  setSlotKits(snap?.heroarena?.roster ?? []); // o herói de cada vaga é o que o servidor registrou na largada
+  setSlotKits(roster); // o herói de cada vaga é o que o servidor registrou na largada
+  const modeId = modeProp ?? snap?.mode ?? 'treino';
+  const link = useMemo(() => linkProp ?? roomLink(modeId), [linkProp, modeId]);
+  const linkRef = useRef(link);
+  linkRef.current = link;
+  const killLimit = haMode(modeId).killLimit;
   // o laço da partida mora num efeito que não se refaz: ele conversa com a tela por estes ganchos
   const menuRef = useRef(false);
   const hudSink = useRef<(d: HudData) => void>(() => undefined);
@@ -78,7 +92,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
   const menuSink = useRef<(on: boolean) => void>(() => undefined);
   hudSink.current = setHud;
   boardSink.current = setBoard;
-  menuSink.current = (on) => { menuRef.current = on; setMenu(on); };
+  menuSink.current = (on) => { menuRef.current = on; setMenu(on); linkRef.current.pause?.(on); };
   useEffect(() => { ensureHeroFonts(); }, []);
   useEffect(() => { sceneRef.current?.setFov(settings.fov); }, [settings.fov]);
 
@@ -88,7 +102,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
   };
   const leave = () => {
     if (document.pointerLockElement) document.exitPointerLock();
-    void leaveRoom();
+    link.leave();
   };
 
   useEffect(() => {
@@ -128,9 +142,15 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       let hudHp: number = myMaxHp;
       let locked = false;
       let lastFx = 0;
+      let left = -1;
+      let winner: number | null = null;
+      // fração livre da câmera, suavizada: encosta rápido (sem atravessar parede) e solta devagar (sem piscar no pulo)
+      let camFree = 1;
 
-      const unsub = subscribeRoom('has', (m) => {
+      const unsub = linkRef.current.subscribe((m) => {
         const f = { ...(m as Omit<Frame, 'at'>), at: performance.now() };
+        left = f.tl === undefined ? -1 : Math.ceil(f.tl / 60);
+        winner = f.w === undefined ? null : f.w;
         frames.push(f);
         if (frames.length > 30) frames.shift();
         // efeitos de poder: desenha uma vez cada (o servidor repete os recentes em todo quadro)
@@ -167,7 +187,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
             scene.hitHero(slot);
             heroSfx.hit(dealt >= 20);
             const sp = scene.headScreen(slot, 2.0);
-            if (sp?.on) fx.damage(slot, dealt, sp.x, sp.y, dealt >= 20 ? '#ffc21a' : '#ffffff');
+            if (sp?.on && sp.x > 24 && sp.x < window.innerWidth - 24 && sp.y > 20 && sp.y < window.innerHeight - 20) fx.damage(slot, dealt, sp.x, sp.y, dealt >= 20 ? '#ffc21a' : '#ffffff');
             else fx.hitMarker();
           }
         }
@@ -310,7 +330,7 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
           abQueued = 0;
           jumpQueued = false;
           predictor.predict(input);
-          sendRoomQuiet('hain', [input.seq, input.mx, input.mz, input.yaw, input.jump ? 1 : 0, input.atk ? 1 : 0, input.ab ?? 0]);
+          linkRef.current.send([input.seq, input.mx, input.mz, input.yaw, input.jump ? 1 : 0, input.atk ? 1 : 0, input.ab ?? 0]);
         }
         punchCd -= dt * 1000;
         // setas olham (teclado, acessibilidade e quem joga sem captura de mouse)
@@ -368,7 +388,17 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
           fx.plate(slot, namesRef.current.get(slot) ?? kinfo.name, kinfo.color, Math.max(0, Math.min(1, hpN / haKit(kitOfSlot(slot)).hp)), sp.x, sp.y, sp.dist, sp.on);
         }
         fx.prune(keep);
-        if (me) scene.render(haCameraPose(world, { x: me.x + off.x, y: me.y + off.y, z: me.z + off.z }, yaw, pitch, mySlot), dt);
+        if (me) {
+          const cam = haCameraPose(world, { x: me.x + off.x, y: me.y + off.y, z: me.z + off.z }, yaw, pitch, mySlot);
+          camFree = cam.free < camFree ? camFree + (cam.free - camFree) * (1 - Math.exp(-dt * 40)) : camFree + (cam.free - camFree) * (1 - Math.exp(-dt * 7));
+          const f = camFree;
+          const pos = {
+            x: cam.pivot.x + (cam.want.x - cam.pivot.x) * f,
+            y: cam.pivot.y + (cam.want.y - cam.pivot.y) * f,
+            z: cam.pivot.z + (cam.want.z - cam.pivot.z) * f,
+          };
+          scene.render({ ...cam, pos }, dt);
+        }
         if (now - hudAt > 100) {
           hudAt = now;
           hudHp = myHp;
@@ -376,8 +406,8 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
           const lastF = frames[frames.length - 1];
           for (const r of lastF?.p ?? []) board.push({ slot: r[0]!, hp: r[0] === mySlot ? hudHp : r[9] ?? 0, kills: r[11] ?? 0 });
           hudSink.current({
-            hp: myHp, kills: myKills, cd: myCd, guard: myGuard, ping: currentRtt(), err: lastErr, worst: worstErr,
-            pending: predictor?.pendingCount ?? 0, board, locked,
+            hp: myHp, kills: myKills, cd: myCd, guard: myGuard, ping: linkRef.current.rtt(), err: lastErr, worst: worstErr,
+            pending: predictor?.pendingCount ?? 0, board, locked, left, winner,
           });
         }
       };
@@ -401,8 +431,12 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
       <HeroHud
         touch={touch}
         mySlot={mySlot}
-        code={snap?.code ?? ''}
+        code={link.code || (snap?.code ?? '')}
         names={names}
+        killLimit={killLimit}
+        onAgain={onAgain}
+        onLeave={leave}
+        leaveLabel={linkProp ? 'Sair do treino' : 'Sair da sala'}
         data={hud}
         perf={settings.perf}
         showBoard={board}
@@ -415,7 +449,8 @@ export function HeroOnlinePlay({ mySlot }: { mySlot: number }) {
           onQuality={(q) => { setQuality(q); sceneRef.current?.setQuality(q); }}
           onResume={resume}
           onLeave={leave}
-          code={snap?.code ?? ''}
+          code={link.code || (snap?.code ?? '')}
+          training={!!linkProp}
           color={heroInfoOf(mySlot).color}
         />
       )}

@@ -95,6 +95,9 @@ export interface HaKit {
  * Kit de cada herói, pela vaga mod 4 (a mesma conta do visual no navegador). Todos são originais.
  * Tecelão: rápido e frágil. Estrondo: dano alto, médio de lento. Bastião: aguenta e esmaga. Armadura: atirador constante.
  */
+/** Nome de cada herói na tela (pt-BR), na ordem de `HA_KITS`. */
+export const HA_KIT_NAMES = ['Armadura', 'Tecelão', 'Bastião', 'Estrondo'] as const;
+
 export const HA_KITS: HaKit[] = [
   {
     id: 'armadura', role: 'ATIRADOR', hp: 100, speed: 1, power: 1,
