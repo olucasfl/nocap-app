@@ -381,13 +381,11 @@
   .hx-stage { min-height: min(320px, 52dvh); }
 }
 @media (max-width: 560px) {
-  .hx-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hx-box { padding: 12px; }
   .hx-stage .hx-name b { font-size: 28px; }
   .hx-abl li { grid-template-columns: 52px minmax(0, 1fr); }
 }
 @media (max-height: 460px) and (min-width: 561px) {
-  .hx-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .hx-stage { min-height: 230px; }
   .hx-abl { padding: 8px; gap: 6px; }
 }
@@ -403,7 +401,6 @@
 .hx-roster .hx-pill, .hx-roster .hr { white-space: nowrap; }
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 600px) {
   .hx-row > .hx-menu { flex: 0 0 250px; }
-  .hx-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hx-tab { min-height: 36px; }
 }
 .hx-stage .hx-name, .hx-stage .hx-name * { overflow-wrap: normal; word-break: keep-all; }
@@ -412,3 +409,13 @@
 .hx-roster .nm { flex: 1 0 100%; overflow: visible; text-overflow: clip; }
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 600px) { .hx-stage .hx-name b { font-size: 24px; } }
 .hx-bars { padding-right: 8px; }
+.hx-tabs { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+.hx-tab { text-overflow: clip; font-size: clamp(12px, 1.5vw, 14px); letter-spacing: .03em; padding: 8px 4px; }
+
+/* placa de vida enxuta em tela pequena; em pé no celular só o cartão "gire" aparece */
+.hx-plate .top { flex-wrap: wrap; row-gap: 2px; min-width: 0; }
+.hx-plate .who { min-width: 0; overflow-wrap: normal; }
+@media (max-width: 560px), (max-height: 460px) { .hx-plate .cls { display: none; } .hx-plate .hp small { display: none; } }
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 700px) { .hx-hud, .hx-touch, .hx-fx { display: none; } }
+.hx-plate .who { font-size: clamp(16px, 4.4vw, 22px); }
+@media (max-width: 560px) { .hx-plate { width: min(420px, 64vw); } .hx-plate .face { width: 44px; } }
