@@ -11,7 +11,7 @@ export interface HudData {
   hp: number;
   kills: number;
   /** Recarga restante dos poderes Q e E, em ticks. */
-  cd: [number, number, number];
+  cd: [number, number, number, number];
   guard: boolean;
   ping: number;
   err: number;
@@ -39,7 +39,7 @@ export interface HudData {
 }
 
 export const EMPTY_HUD: HudData = {
-  hp: 100, kills: 0, cd: [0, 0, 0], guard: false, ping: 0, err: 0, worst: 0, pending: 0, board: [], locked: false, left: -1, winner: null,
+  hp: 100, kills: 0, cd: [0, 0, 0, 0], guard: false, ping: 0, err: 0, worst: 0, pending: 0, board: [], locked: false, left: -1, winner: null,
   ult: 0, shield: 0, maxHp: 100, kit: 0, team: -1, st: 0, act: 0, mode: null, winTeam: -1,
 };
 
@@ -63,17 +63,18 @@ interface Props {
 }
 
 /** Ícone de cada poder (SVG simples, na cor do herói): dano, defesa e movimento. */
-function Icon({ kind }: { kind: 'Q' | 'E' | 'Shift' }) {
+function Icon({ kind }: { kind: 'Q' | 'E' | 'Shift' | 'V' }) {
   return (
     <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="square" aria-hidden>
       {kind === 'Q' && <path d="M13 2 5 14h6l-1 8 9-13h-6z" />}
       {kind === 'E' && <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z" />}
       {kind === 'Shift' && <path d="M3 12h14m-5-6 6 6-6 6M20 5v14" />}
+      {kind === 'V' && <path d="M12 2l2.6 6.4L21 9l-5 4.4L17.5 20 12 16.6 6.5 20 8 13.4 3 9l6.4-.6z" />}
     </svg>
   );
 }
 
-function Card({ k, name, ticks, total, color, on }: { k: 'Q' | 'E' | 'Shift'; name: string; ticks: number; total: number; color: string; on: boolean }) {
+function Card({ k, name, ticks, total, color, on }: { k: 'Q' | 'E' | 'Shift' | 'V'; name: string; ticks: number; total: number; color: string; on: boolean }) {
   const ready = ticks <= 0;
   const [flash, setFlash] = useState(0);
   const was = useRef(ready);
@@ -280,6 +281,7 @@ export function HeroHud({ mySlot, code, names, data, perf, touch, showBoard, onM
         <Card k="Q" name={kit[0].name} ticks={data.cd[0]} total={kit[0].cd} color={info.color} on={false} />
         <Card k="E" name={kit[1].name} ticks={data.cd[1]} total={kit[1].cd} color={info.color} on={data.guard} />
         <Card k="Shift" name={kit[2].name} ticks={data.cd[2]} total={kit[2].cd} color={info.color} on={false} />
+        <Card k="V" name={kitDef.special.name} ticks={data.cd[3]} total={kitDef.special.cd} color={info.color} on={false} />
         <UltGauge pct={data.ult} color={info.color} name={kitDef.ult.name} touch={touch} />
       </div>}
       {touch && <div className="hx-ult-touch"><UltGauge pct={data.ult} color={info.color} name={kitDef.ult.name} touch /></div>}

@@ -39,7 +39,7 @@ export class HeroScene {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(65, 1, 0.1, 400);
   private readonly heroes = new Map<number, { rig: HeroAvatar; in: RigIn; bubble: THREE.Mesh | null; guard: boolean; hit: number }>();
-  private readonly fx: Array<{ obj: THREE.Mesh; age: number; life: number; grow: number; base: THREE.Vector3 }> = [];
+  private readonly fx: Array<{ obj: THREE.Mesh; age: number; life: number; grow: number; base: THREE.Vector3; from?: THREE.Vector3; to?: THREE.Vector3; spin?: number; keep?: boolean }> = [];
   private readonly fxGeo = {
     cyl: new THREE.CylinderGeometry(1, 1, 1, 12, 1, true),
     ring: new THREE.TorusGeometry(1, 0.06, 8, 40),
@@ -274,7 +274,15 @@ export class HeroScene {
     const k = this.kindOf(who);
     const glow = heroGlowColor(k);
     const mk = (color: number, op = 0.9) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
-    const push = (obj: THREE.Mesh, life: number, grow = 0) => { this.scene.add(obj); this.fx.push({ obj, age: 0, life, grow, base: obj.scale.clone() }); };
+    const push = (obj: THREE.Mesh, life: number, grow = 0, extra: { from?: THREE.Vector3; to?: THREE.Vector3; spin?: number; keep?: boolean } = {}) => { this.scene.add(obj); this.fx.push({ obj, age: 0, life, grow, base: obj.scale.clone(), ...extra }); };
+    const V = (p: { x: number; y: number; z: number }) => new THREE.Vector3(p.x, p.y, p.z);
+    /** Projétil: esfera brilhante que voa de `p` a `q` e deixa um rastro de luz (fio fino que some rápido). */
+    const fly = (p: { x: number; y: number; z: number }, q: { x: number; y: number; z: number }, r: number, color: number, life: number, spin = 0, flat = false) => {
+      const m = new THREE.Mesh(flat ? this.fxGeo.ring : this.fxGeo.sphere, mk(color, 0.95));
+      m.scale.setScalar(r); if (flat) m.rotation.x = Math.PI / 2; m.position.copy(V(p));
+      push(m, life, 0, { from: V(p), to: V(q), spin });
+      line(p, q, r * 0.35, color, life * 0.8, 0.35);
+    };
     const up = new THREE.Vector3(0, 1, 0);
     const line = (p: { x: number; y: number; z: number }, q: { x: number; y: number; z: number }, w: number, color: number, life: number, op = 0.9) => {
       const len = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) || 0.01;
@@ -294,7 +302,21 @@ export class HeroScene {
       m.position.set(c.x, c.y, c.z); m.scale.setScalar(r * 0.4);
       push(m, life, r * 0.8);
     };
-    if (kind === HA_FX.web) { line(a, b, 0.03, 0xffffff, 0.7, 0.8); ball(b, 0.5, 0xffffff, 0.5); ring(a, 2.6, glow, 0.5); }
+    if (kind === HA_FX.missile) fly(a, b, 0.3, 0xffb04a, 0.35 + Math.random() * 0.1);
+    else if (kind === HA_FX.ricochet) { fly(a, b, 0.42, 0xe8f2ff, 0.22, 14, true); ring(b, 1.6, 0xffffff, 0.3); }
+    else if (kind === HA_FX.hammer) { fly(a, b, 0.34, glow, Math.hypot(b.x - a.x, b.z - a.z) > 0.1 ? 0.3 : 0.2, 18); ball(b, 0.7, 0xffffff, 0.2); }
+    else if (kind === HA_FX.trap) {
+      if (b.x < 0) {
+        // armadilha disparada: some a que está perto
+        for (let i = this.fx.length - 1; i >= 0; i--) { const f = this.fx[i]!; if (f.keep && f.obj.position.distanceTo(V(a)) < 1.2) { f.keep = false; f.age = f.life; } }
+        ring(a, 2.6, 0xffffff, 0.4);
+      } else {
+        const m = new THREE.Mesh(this.fxGeo.ring, mk(0xe8f4ff, 0.55));
+        m.rotation.x = Math.PI / 2; m.position.set(a.x, a.y + 0.05, a.z); m.scale.setScalar(2.2);
+        push(m, 12, 0, { keep: true });
+      }
+    }
+    else if (kind === HA_FX.web) { line(a, b, 0.03, 0xffffff, 0.7, 0.8); ball(b, 0.5, 0xffffff, 0.5); ring(a, 2.6, glow, 0.5); }
     else if (kind === HA_FX.unibeam) { line(a, b, 1.5, glow, 0.14, 0.35); line(a, b, 0.7, 0xffffff, 0.14, 0.95); ball(a, 1.2, 0xffffff, 0.14); }
     else if (kind === HA_FX.bifrost) {
       line({ x: b.x, y: b.y + 60, z: b.z }, b, 3.2, 0xffe29a, 0.75, 0.55);
@@ -369,7 +391,8 @@ export class HeroScene {
         this.fx.splice(i, 1);
         continue;
       }
-      (f.obj.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t);
+      if (f.from && f.to) { f.obj.position.lerpVectors(f.from, f.to, Math.min(1, t * 1.25)); if (f.spin) f.obj.rotation.z += f.spin * dt; }
+      (f.obj.material as THREE.MeshBasicMaterial).opacity = f.keep ? 0.5 + Math.sin(f.age * 6) * 0.15 : 0.9 * (1 - t);
       if (f.grow) f.obj.scale.setScalar(f.base.x + f.grow * t * 1.6);
       else if (f.obj.geometry === this.fxGeo.cyl) { f.obj.scale.x = f.base.x * (1 - t * 0.7); f.obj.scale.z = f.base.z * (1 - t * 0.7); }
     }

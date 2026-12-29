@@ -138,7 +138,7 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
       let myKills = 0;
       let punchUntil = 0;
       let punchCd = 0;
-      let myCd: [number, number, number] = [0, 0, 0];
+      let myCd: [number, number, number, number] = [0, 0, 0, 0];
       let myUlt = 0, myShield = 0, myMaxHpNow: number = myMaxHp, myKit = kitOfSlot(mySlot), myTeam = -1, mySt = 0;
       let modeView: HaModeView | null = null;
       let winTeam = -1;
@@ -152,6 +152,7 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
       // fração livre da câmera, suavizada: encosta rápido (sem atravessar parede) e solta devagar (sem piscar no pulo)
       let camFree = 1;
       let fovNow: number = getHeroSettings().fov;
+      let hitstopUntil = 0;
 
       const unsub = linkRef.current.subscribe((m) => {
         const f = { ...(m as Omit<Frame, 'at'>), at: performance.now() };
@@ -198,6 +199,7 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
           if (before !== undefined && hpNow < before && hpNow > 0 || (before !== undefined && hpNow === 0 && before > 0)) {
             const dealt = Math.round(before - hpNow);
             scene.hitHero(slot);
+            if (getHeroSettings().shake) hitstopUntil = Math.max(hitstopUntil, performance.now() + (hpNow <= 0 ? 140 : dealt >= 20 ? 80 : 0));
             heroSfx.hit(dealt >= 20);
             const sp = scene.headScreen(slot, 2.0);
             if (sp?.on && sp.x > 24 && sp.x < window.innerWidth - 24 && sp.y > 20 && sp.y < window.innerHeight - 20) fx.damage(slot, dealt, sp.x, sp.y, dealt >= 20 ? '#ffc21a' : '#ffffff');
@@ -233,7 +235,7 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
         if (myHp < prevHp && myHp > 0 && getHeroSettings().shake) scene.shake(Math.min(0.35, 0.08 + (prevHp - myHp) / 120));
         myAct = (row[10] ?? 0) as HaAct;
         myKills = row[11] ?? 0;
-        myCd = [row[13] ?? 0, row[14] ?? 0, row[15] ?? 0];
+        myCd = [row[13] ?? 0, row[14] ?? 0, row[15] ?? 0, row[22] ?? 0];
         myGuard = row[12] === 1;
         myUlt = row[16] ?? 0; myTeam = row[17] ?? -1; myKit = row[18] ?? myKit; myMaxHpNow = row[19] ?? myMaxHpNow; myShield = row[20] ?? 0; mySt = row[21] ?? 0;
         const before = world.playerState(mySlot)!;
@@ -259,12 +261,14 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
         if (e.code === 'KeyF' && !e.repeat) atkQueued = true;
         if (e.code === 'KeyQ' && !e.repeat) abQueued = 1;
         if (e.code === 'KeyR' && !e.repeat) abQueued = 4;
+        if (e.code === 'KeyV' && !e.repeat) abQueued = 5;
         if (/^Digit[1-4]$/.test(e.code) && !e.repeat) kitWant = Number(e.code.slice(5)) - 1;
         if (e.code === 'KeyE' && !e.repeat) abQueued = 2;
         if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) abQueued = 3;
       };
       const mouseDown = (e: MouseEvent) => {
         if (e.button === 0 && document.pointerLockElement === canvas) atkQueued = true;
+        if (e.button === 2 && document.pointerLockElement === canvas) abQueued = 5;
       };
       const up = (e: KeyboardEvent) => {
         if (e.code === 'Tab') boardSink.current(false);
@@ -290,6 +294,8 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
       addEventListener('mousemove', move);
       canvas.addEventListener('mousedown', mouseDown);
       canvas.addEventListener('click', lock);
+      const noMenu = (e: Event) => e.preventDefault();
+      canvas.addEventListener('contextmenu', noMenu);
       const onResize = () => scene.resize(canvas.clientWidth, canvas.clientHeight);
       addEventListener('resize', onResize);
       onResize();
@@ -342,7 +348,8 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
           };
           kitWant = -1;
           if (input.atk && punchCd <= 0) heroSfx.swing();
-          if (input.ab && myCd[input.ab - 1] === 0) heroSfx.power((input.ab - 1) as 0 | 1 | 2);
+          if (input.ab && input.ab <= 3 && myCd[input.ab - 1] === 0) heroSfx.power((input.ab - 1) as 0 | 1 | 2);
+          if (input.ab === 5 && myCd[3] === 0) heroSfx.power(0);
           if (input.atk && punchCd <= 0) { punchUntil = now + HA_COMBAT.punchAnim * HA_DT * 1000; punchCd = HA_COMBAT.punchCooldown * HA_DT * 1000; }
           atkQueued = false;
           abQueued = 0;
@@ -419,7 +426,7 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
           const spd = Math.hypot(me.vx, me.vz) + Math.max(0, Math.abs(me.vy) - 6) * 0.6;
           fovNow += (getHeroSettings().fov + Math.min(14, spd * 0.9) - fovNow) * (1 - Math.exp(-dt * 5));
           scene.setFov(fovNow);
-          scene.render({ ...cam, pos }, dt);
+          scene.render({ ...cam, pos }, now < hitstopUntil ? dt * 0.04 : dt);
         }
         if (now - hudAt > 100) {
           hudAt = now;

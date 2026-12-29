@@ -8,8 +8,10 @@ Continua a spec 093. Pedido do Lucas (29/12/2026), com as regras do projeto libe
 - Ultimate no botão R (`ab: 4`), carga por dano causado, dano recebido, tempo e abate; 4 Ultimates, 4 passivas, status (lento, preso, acelerado), parry, balanço de teia.
 - Cliente: `MapScenery.ts` (PBR procedural, luz volumétrica, reflexo planar, céu e partículas por mapa), HUD por modo, medidor circular da Ultimate, escudo, efeitos das Ultimates, troca de herói no treino (teclas 1 a 4), logo e miniaturas de mapa, hangar com partículas na GPU.
 
+- Poder especial por herói (V ou botão direito, `ab: 5`): Micro-mísseis (Armadura), Armadilha de teia (Tecelão), Escudo ricochete (Bastião) e Martelo que volta (Estrondo); hitstop nos golpes fortes.
+
 ## Fora do escopo desta entrega
-Micro-Mísseis, Martelo que volta, Escudo ricochete e Armadilha de teia como poderes novos; modelos esqueléticos novos (os 4 heróis usam o manequim base vestido por `HeroGear`); bloom seletivo por máscara.
+Modelos esqueléticos novos (os 4 heróis usam o manequim base vestido por `HeroGear`); bloom seletivo por máscara.
 
 ## Testes
 `modes.test.ts` (27) mais os de `heroarena.test.ts`, `bots.test.ts` e os da sala na API. Verificação visual por Playwright em `.claude/shots/`.

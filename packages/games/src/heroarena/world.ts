@@ -22,7 +22,7 @@ export interface HaInput {
   jump: boolean;
   /** Soco apertado neste tick (o servidor decide se acerta; não entra na previsão do movimento). */
   atk?: boolean;
-  /** Poder pedido neste tick: 1 = Q (dano), 2 = E (defesa), 3 = Shift (movimento), 4 = R (Ultimate) (0 ou ausente = nenhum). */
+  /** Poder pedido neste tick: 1 = Q (dano), 2 = E (defesa), 3 = Shift (movimento), 4 = R (Ultimate), 5 = V ou botão direito (poder especial) (0 ou ausente = nenhum). */
   ab?: number;
   /** Só no treino: troca de herói na hora (0 a 3). */
   kit?: number;

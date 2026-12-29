@@ -121,6 +121,7 @@ export function HeroTouch({ ctl, color, names, onMenu, onBoard }: Props) {
         {btn('e', names[1], () => { ctl.current.ab = 2; })}
         {btn('s', names[2], () => { ctl.current.ab = 3; })}
         {btn('r', 'Ultimate', () => { ctl.current.ab = 4; })}
+        {btn('v', 'Especial', () => { ctl.current.ab = 5; })}
       </div>
       <button type="button" data-btn className="hx-tmenu" onClick={onMenu} aria-label="Menu">Menu</button>
       <button type="button" data-btn className="hx-tboard" onPointerDown={() => onBoard(true)} onPointerUp={() => onBoard(false)} onPointerCancel={() => onBoard(false)}>Placar</button>

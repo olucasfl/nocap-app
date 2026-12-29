@@ -72,7 +72,7 @@ export function haFrameMsg(net: HaNetSim, slot: number | undefined): HaFrameMsg 
     ack: slot === undefined ? 0 : (f.acks[slot] ?? 0),
     p: f.snap.players.map((p) => {
       const c = f.combat[p.id];
-      return [p.id, r3(p.x), r3(p.y), r3(p.z), r3(p.vx), r3(p.vy), r3(p.vz), r3(p.yaw), p.grounded ? 1 : 0, c?.hp ?? 0, c?.act ?? 0, c?.kills ?? 0, c?.guard ? 1 : 0, c?.cd[0] ?? 0, c?.cd[1] ?? 0, c?.cd[2] ?? 0, c?.ult ?? 0, c?.team ?? -1, c?.kit ?? 0, c?.maxHp ?? 100, c?.shield ?? 0, c?.st ?? 0];
+      return [p.id, r3(p.x), r3(p.y), r3(p.z), r3(p.vx), r3(p.vy), r3(p.vz), r3(p.yaw), p.grounded ? 1 : 0, c?.hp ?? 0, c?.act ?? 0, c?.kills ?? 0, c?.guard ? 1 : 0, c?.cd[0] ?? 0, c?.cd[1] ?? 0, c?.cd[2] ?? 0, c?.ult ?? 0, c?.team ?? -1, c?.kit ?? 0, c?.maxHp ?? 100, c?.shield ?? 0, c?.st ?? 0, c?.cd[3] ?? 0];
     }),
     e: f.events.map((v) => [v.id, v.kind, v.who, r3(v.a.x), r3(v.a.y), r3(v.a.z), r3(v.b.x), r3(v.b.y), r3(v.b.z)]),
     r: f.snap.props.map((q) => [q.id, r3(q.x), r3(q.y), r3(q.z), r3(q.qx), r3(q.qy), r3(q.qz), r3(q.qw)]),

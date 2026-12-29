@@ -624,6 +624,6 @@ describe('classes e poderes do kit', () => {
     sl.hp = 0; sl.dead = 2;
     for (let i = 0; i < 4; i++) s.tick();
     expect(view(s, 1).hp).toBe(HA_KITS[1]!.hp);
-    expect(view(s, 1).cd).toEqual([0, 0, 0]);
+    expect(view(s, 1).cd).toEqual([0, 0, 0, 0]);
   });
 });

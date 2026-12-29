@@ -409,3 +409,66 @@ describe('modos', () => {
     expect(shown.map((m) => m.kind)).toEqual(['rounds', 'hill', 'ffa', 'horde', 'training']);
   });
 });
+
+describe('poderes especiais (spec 094)', () => {
+  /** Herói 1 olha para -z; o alvo (Bastião, vaga 2) fica `gap` metros à frente, no time contrário. */
+  function arena(kit: number, gap: number) {
+    const net = new HaNetSim(new HaWorld());
+    net.world.addStaticBox({ x: 0, y: -0.5, z: 0 }, { x: 80, y: 0.5, z: 80 });
+    net.join(1, { x: 0, y: 0.05, z: 0 }, 0, kit, 0);
+    net.join(2, { x: 0, y: 0.05, z: -gap }, Math.PI, 2, 1);
+    run(net, 30);
+    return net;
+  }
+  const fire = (net: HaNetSim, n: number) => { net.pushInput(1, inp({ seq: 1, ab: 5 })); run(net, n); };
+
+  it('todo herói tem um especial e ele entra na linha do quadro', () => {
+    HA_KITS.forEach((k) => expect(k.special.name.length).toBeGreaterThan(0));
+    const net = arena(0, 8);
+    fire(net, 3);
+    expect(view(net, 1).cd[3]).toBeGreaterThan(0);
+    const msg = haFrameMsg(net, 1);
+    expect(msg.p.find((r) => r[0] === 1)!.length).toBe(23);
+  });
+
+  it('Micro-mísseis (Armadura): atingem o inimigo à frente, com atraso, e não atrás', () => {
+    const net = arena(0, 10);
+    fire(net, HA_KITS[0]!.special.windup + 50);
+    expect(view(net, 2).hp).toBeLessThan(HA_KITS[2]!.hp);
+    const behind = arena(0, -10);
+    fire(behind, HA_KITS[0]!.special.windup + 50);
+    expect(view(behind, 2).hp).toBe(HA_KITS[2]!.hp);
+  });
+
+  it('Martelo que volta (Estrondo): fere na ida e de novo na volta', () => {
+    const net = arena(3, 8);
+    fire(net, HA_KITS[3]!.special.windup + 14);
+    const afterOut = view(net, 2).hp;
+    expect(afterOut).toBeLessThan(HA_KITS[2]!.hp);
+    run(net, 40);
+    expect(view(net, 2).hp).toBeLessThan(afterOut);
+  });
+
+  it('Escudo ricochete (Bastião): salta para um segundo inimigo perto do primeiro', () => {
+    const net = new HaNetSim(new HaWorld());
+    net.world.addStaticBox({ x: 0, y: -0.5, z: 0 }, { x: 80, y: 0.5, z: 80 });
+    net.join(1, { x: 0, y: 0.05, z: 0 }, 0, 2, 0);
+    net.join(2, { x: 0, y: 0.05, z: -9 }, Math.PI, 0, 1);
+    net.join(3, { x: 5, y: 0.05, z: -12 }, Math.PI, 0, 1);
+    run(net, 30);
+    fire(net, HA_KITS[2]!.special.windup + 3);
+    expect(view(net, 2).hp).toBeLessThan(HA_KITS[0]!.hp);
+    expect(view(net, 3).hp).toBeLessThan(HA_KITS[0]!.hp);
+  });
+
+  it('Armadilha de teia (Tecelão): prende quem pisa e some depois de usada', () => {
+    const net = arena(1, 3);
+    fire(net, HA_KITS[1]!.special.windup + 2);
+    // o alvo está exatamente onde a armadilha cai (3 m à frente)
+    run(net, 3);
+    expect(view(net, 2).st & 2).toBe(2);
+    expect(view(net, 2).hp).toBeLessThan(HA_KITS[2]!.hp);
+    const traps = (net as unknown as { traps: unknown[] }).traps;
+    expect(traps.length).toBe(0);
+  });
+});

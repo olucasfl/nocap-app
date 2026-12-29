@@ -47,6 +47,8 @@ interface Slot {
   maxHp: number;
   power: number;
   cdA: [number, number, number];
+  /** Recarga do poder especial. */
+  cdS: number;
   /** Qual poder está sendo preparado (-1 nenhum; 0 a 2 = Q, E, Shift; 3 = Ultimate). */
   castSlot: number;
   castIn: number;
@@ -92,7 +94,7 @@ interface Slot {
 
 /** Estado de combate que vai no quadro. */
 export interface HaCombatView {
-  hp: number; act: HaAct; kills: number; guard: boolean; cd: [number, number, number];
+  hp: number; act: HaAct; kills: number; guard: boolean; cd: [number, number, number, number];
   ult: number; team: number; kit: number; shield: number; maxHp: number;
   /** bit 0 lento, bit 1 preso, bit 2 acelerado, bit 3 Unibeam ligado, bit 4 boneco, bit 5 inimigo da horda, bit 6 chefe. */
   st: number;
@@ -138,6 +140,8 @@ const foesOf = (a: Slot, b: Slot) => a.team < 0 || b.team < 0 || a.team !== b.te
 export class HaNetSim {
   private readonly slots = new Map<number, Slot>();
   private readonly events: HaEvent[] = [];
+  private readonly delayed: Array<{ at: number; fn: () => void }> = [];
+  private readonly traps: Array<{ x: number; y: number; z: number; owner: number; until: number }> = [];
   private evId = 0;
 
   private readonly bots = new Map<number, { brain: HaBot | null; seq: number }>();
@@ -243,7 +247,7 @@ export class HaNetSim {
     this.slots.set(id, {
       queue: [], last: null, ack: 0, starved: 0, owed: 0, credit: 0,
       spawn: { ...feet }, spawnYaw: yaw, hp: maxHp, kills: 0, deaths: 0, cd: 0, hitIn: 0, act: HA_ACT.none, actLeft: 0, dead: 0,
-      kit, maxHp, power: k.power * (o.powMul ?? 1), cdA: [0, 0, 0], castSlot: -1, castIn: 0, guard: 0, guardTakes: 1,
+      kit, maxHp, power: k.power * (o.powMul ?? 1), cdA: [0, 0, 0], cdS: 0, castSlot: -1, castIn: 0, guard: 0, guardTakes: 1,
       team, ult: train && !o.dummy ? HA_ULT.max : 0, shield: 0, slowT: 0, slowK: 1, stunT: 0, boostT: 0, parryT: 0, stacks: 0, stackT: 0,
       punches: 0, beamT: 0, lastHurt: this.world.tick, lastAtt: -1, speedNow: k.speed,
       foe: !!o.foe, boss: !!o.boss, dummy: o.dummy ?? null, log: [], dmgTotal: 0, gone: 0,
@@ -291,7 +295,7 @@ export class HaNetSim {
     const s = this.slots.get(id);
     if (!s || !Number.isInteger(kit) || kit < 0 || kit > 3 || kit === s.kit) return;
     const k = haKit(kit);
-    s.kit = kit; s.maxHp = k.hp; s.hp = k.hp; s.power = k.power; s.cdA = [0, 0, 0];
+    s.kit = kit; s.maxHp = k.hp; s.hp = k.hp; s.power = k.power; s.cdA = [0, 0, 0]; s.cdS = 0;
     s.castIn = 0; s.castSlot = -1; s.beamT = 0; s.stunT = 0; s.slowT = 0; s.shield = 0; s.stacks = 0;
     this.world.setSpeed(id, k.speed);
     s.speedNow = k.speed;
@@ -542,6 +546,16 @@ export class HaNetSim {
       }
       return;
     }
+    if (idx === 4) {
+      const sp = haKit(s.kit).special;
+      if (s.cdS > 0) return;
+      s.cdS = this.mode?.kind === 'training' ? 0 : sp.cd;
+      s.castSlot = 4;
+      s.castIn = sp.windup;
+      s.act = HA_ACT.cast;
+      s.actLeft = HA_CAST_ANIM;
+      return;
+    }
     const def = haKit(s.kit).abilities[idx];
     if (!def || s.cdA[idx]! > 0) return;
     s.cdA[idx as 0 | 1 | 2] = this.mode?.kind === 'training' ? 0 : def.cd;
@@ -584,7 +598,7 @@ export class HaNetSim {
   private resolveCast(id: number, s: Slot): void {
     const att = this.world.playerState(id);
     const kit = haKit(s.kit);
-    const def = s.castSlot === 3 ? kit.ult : kit.abilities[s.castSlot];
+    const def = s.castSlot === 3 ? kit.ult : s.castSlot === 4 ? kit.special : kit.abilities[s.castSlot];
     if (!att || !def || s.dead > 0) return;
     const f = haForward(att.yaw);
     const chest = { x: att.x, y: att.y + HA_CHEST_Y, z: att.z };
@@ -677,6 +691,70 @@ export class HaNetSim {
       }
       this.world.setPlayerState(id, { x: c.x, y: att.y, z: c.z, vx: 0, vy: -20, vz: 0, yaw: att.yaw, grounded: false });
       this.emit(HA_FX.bifrost, id, { x: c.x, y: c.y + 26, z: c.z }, c);
+    } else if (def.kind === 'missiles') {
+      // 4 mísseis: cada um persegue um inimigo diferente à frente (ou voa reto se não houver)
+      const foes = this.others(id)
+        .map((o) => ({ o, d: Math.hypot(o.st.x - att.x, o.st.z - att.z), dot: ((o.st.x - att.x) * f.x + (o.st.z - att.z) * f.z) / (Math.hypot(o.st.x - att.x, o.st.z - att.z) || 1) }))
+        .filter((x) => x.d < def.range && x.dot > 0.25)
+        .sort((a, b) => a.d - b.d);
+      for (let i = 0; i < 4; i++) {
+        const tgt = foes.length ? foes[i % foes.length]!.o : null;
+        const from = { x: chest.x + (i - 1.5) * 0.18, y: chest.y + 0.3, z: chest.z };
+        if (tgt) {
+          const to = { x: tgt.st.x, y: tgt.st.y + HA_CHEST_Y, z: tgt.st.z };
+          const hd = Math.hypot(to.x - from.x, to.z - from.z) || 1;
+          const wall = this.world.rayCast(from, { x: (to.x - from.x) / hd, y: 0, z: (to.z - from.z) / hd }, hd, id);
+          this.emit(HA_FX.missile, id, from, to);
+          if (wall === null || wall > hd - 0.8) this.later(6 + i * 5, () => this.hurt(id, s, tgt.tid, tgt.t, def.damage, { x: f.x * def.knock, y: def.knockUp, z: f.z * def.knock }, fx));
+        } else {
+          this.emit(HA_FX.missile, id, from, { x: from.x + f.x * 18 + (i - 1.5) * 1.2, y: from.y - 0.5, z: from.z + f.z * 18 });
+        }
+      }
+    } else if (def.kind === 'hammer') {
+      // ida e volta em linha reta: o martelo acerta quem estiver no caminho nas duas viagens
+      const wall = this.world.rayCast(chest, dir, def.range, id);
+      const reach = wall === null ? def.range : Math.max(1, wall - 0.4);
+      const end = { x: chest.x + dir.x * reach, y: chest.y, z: chest.z + dir.z * reach };
+      const sweep = (sign: 1 | -1) => {
+        const cur = this.world.playerState(id);
+        if (!cur || s.dead > 0) return;
+        const o0 = { x: cur.x, y: cur.y + HA_CHEST_Y, z: cur.z };
+        for (const o of this.others(id)) {
+          const r = haRayToPoint(o0, dir, reach, { x: o.st.x, y: o.st.y + HA_CHEST_Y, z: o.st.z });
+          if (r.side > def.radius + 0.4 || r.along < 0) continue;
+          this.hurt(id, s, o.tid, o.t, def.damage, { x: -f.x * sign * def.knock, y: def.knockUp, z: -f.z * sign * def.knock }, { ability: true });
+        }
+      };
+      this.emit(HA_FX.hammer, id, chest, end);
+      this.later(10, () => sweep(1));
+      this.later(34, () => { sweep(-1); const cur = this.world.playerState(id); if (cur) this.emit(HA_FX.hammer, id, end, { x: cur.x, y: cur.y + HA_CHEST_Y, z: cur.z }); });
+    } else if (def.kind === 'ricochet') {
+      // salta do primeiro inimigo à frente para o mais perto dele, até 3 vezes
+      let from: HaVec = chest;
+      const hit = new Set<number>();
+      for (let n = 0; n < 3; n++) {
+        let best: { o: { tid: number; t: Slot; st: HaPlayerState }; d: number } | null = null;
+        for (const o of this.others(id)) {
+          if (hit.has(o.tid)) continue;
+          const p = { x: o.st.x, y: o.st.y + HA_CHEST_Y, z: o.st.z };
+          const d = Math.hypot(p.x - from.x, p.z - from.z);
+          if (d > (n === 0 ? def.range : def.radius)) continue;
+          if (n === 0 && ((p.x - from.x) * f.x + (p.z - from.z) * f.z) / (d || 1) < 0.2) continue;
+          if (!best || d < best.d) best = { o, d };
+        }
+        if (!best) break;
+        hit.add(best.o.tid);
+        const p = { x: best.o.st.x, y: best.o.st.y + HA_CHEST_Y, z: best.o.st.z };
+        this.emit(HA_FX.ricochet, id, from, p);
+        const dd = Math.hypot(p.x - from.x, p.z - from.z) || 1;
+        this.hurt(id, s, best.o.tid, best.o.t, def.damage, { x: ((p.x - from.x) / dd) * def.knock, y: def.knockUp, z: ((p.z - from.z) / dd) * def.knock }, { slow: def.slow, ability: true });
+        from = p;
+      }
+      if (hit.size === 0) this.emit(HA_FX.ricochet, id, chest, { x: chest.x + dir.x * 12, y: chest.y, z: chest.z + dir.z * 12 });
+    } else if (def.kind === 'trap') {
+      const c = { x: att.x + f.x * def.range, y: att.y, z: att.z + f.z * def.range };
+      this.traps.push({ x: c.x, y: c.y, z: c.z, owner: id, until: this.world.tick + 720 });
+      this.emit(HA_FX.trap, id, c, { x: 12, y: 0, z: 0 });
     } else if (def.kind === 'shock') {
       for (const [oid, o] of this.slots) {
         if (o.dead > 0) continue;
@@ -759,7 +837,7 @@ export class HaNetSim {
     this.world.setPlayerState(id, { x: sp.x, y: sp.y, z: sp.z, vx: 0, vy: 0, vz: 0, yaw, grounded: false });
     s.hp = s.maxHp;
     s.act = HA_ACT.none;
-    s.cdA = [0, 0, 0];
+    s.cdA = [0, 0, 0]; s.cdS = 0;
     s.dead = 0;
     s.stunT = 0; s.slowT = 0; s.boostT = 0; s.guard = 0; s.parryT = 0; s.beamT = 0;
     if (s.dummy?.kind === 'tank') s.shield = 800;
@@ -771,6 +849,7 @@ export class HaNetSim {
     if (s.cdA[0] > 0) s.cdA[0]--;
     if (s.cdA[1] > 0) s.cdA[1]--;
     if (s.cdA[2] > 0) s.cdA[2]--;
+    if (s.cdS > 0) s.cdS--;
     if (s.guard > 0) s.guard--;
     if (s.parryT > 0) s.parryT--;
     if (s.stunT > 0 && --s.stunT === 0 && s.act === HA_ACT.stun) s.act = HA_ACT.none;
@@ -985,7 +1064,39 @@ export class HaNetSim {
   // ---------------------------------------------------------------------------------------------------------------
 
   /** Um passo de 1/60 s para todos. */
+  /** Executa `fn` daqui a `ticks` ticks (acerto do míssil, volta do martelo). */
+  private later(ticks: number, fn: () => void): void {
+    this.delayed.push({ at: this.world.tick + ticks, fn });
+  }
+
+  /** Armadilhas de teia no chão e ações adiadas. */
+  private tickExtras(): void {
+    const now = this.world.tick;
+    for (let i = this.delayed.length - 1; i >= 0; i--) {
+      const d = this.delayed[i]!;
+      if (d.at > now) continue;
+      this.delayed.splice(i, 1);
+      if (this.over === null) d.fn();
+    }
+    for (let i = this.traps.length - 1; i >= 0; i--) {
+      const tr = this.traps[i]!;
+      if (tr.until <= now) { this.traps.splice(i, 1); continue; }
+      const ownerSlot = this.slots.get(tr.owner);
+      if (!ownerSlot) { this.traps.splice(i, 1); continue; }
+      const def = haKit(ownerSlot.kit).special;
+      for (const o of this.others(tr.owner)) {
+        if (Math.hypot(o.st.x - tr.x, o.st.z - tr.z) > def.radius || Math.abs(o.st.y - tr.y) > 2) continue;
+        this.hurt(tr.owner, ownerSlot, o.tid, o.t, 6, { x: 0, y: 2, z: 0 }, { slow: def.slow, stun: def.stun, ability: true });
+        this.emit(HA_FX.trap, tr.owner, { x: tr.x, y: tr.y, z: tr.z }, { x: -1, y: 0, z: 0 });
+        this.emit(HA_FX.web, tr.owner, { x: tr.x, y: tr.y + 0.4, z: tr.z }, { x: o.st.x, y: o.st.y + HA_CHEST_Y, z: o.st.z });
+        this.traps.splice(i, 1);
+        break;
+      }
+    }
+  }
+
   tick(): void {
+    this.tickExtras();
     this.feedBots();
     for (const [id, s] of this.slots) {
       const next = s.queue.shift();
@@ -1054,7 +1165,7 @@ export class HaNetSim {
     for (const [id, s] of this.slots) {
       const st = (s.slowT > 0 ? 1 : 0) | (s.stunT > 0 ? 2 : 0) | (s.boostT > 0 ? 4 : 0) | (s.beamT > 0 ? 8 : 0) | (s.dummy ? 16 : 0) | (s.foe ? 32 : 0) | (s.boss ? 64 : 0);
       combat[id] = {
-        hp: s.hp, act: s.act, kills: s.kills, guard: s.guard > 0, cd: [s.cdA[0], s.cdA[1], s.cdA[2]],
+        hp: s.hp, act: s.act, kills: s.kills, guard: s.guard > 0, cd: [s.cdA[0], s.cdA[1], s.cdA[2], s.cdS],
         ult: Math.floor(s.ult), team: s.team, kit: s.kit, shield: Math.round(s.shield), maxHp: s.maxHp, st,
       };
     }

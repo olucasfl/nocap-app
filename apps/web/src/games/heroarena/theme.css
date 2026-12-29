@@ -536,3 +536,7 @@
 .hx-opt.withmap .hx-mapbadge { width: 100%; aspect-ratio: 21 / 7; grid-row: auto; }
 .hx-mode .mid { display: grid; justify-items: center; gap: 4px; }
 .hx-ult .n { bottom: -15px; }
+.hx-tb.r { right: 188px; bottom: 140px; width: 56px; height: 56px; border-color: var(--hx-gold); }
+.hx-tb.v { right: 190px; bottom: 64px; width: 54px; height: 54px; }
+.hx-ult-touch { right: auto; left: 50%; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom)); pointer-events: none; }
+@media (max-height: 460px) { .hx-tb.r { right: 160px; bottom: 112px; width: 48px; height: 48px; } .hx-tb.v { right: 162px; bottom: 56px; width: 46px; height: 46px; } }

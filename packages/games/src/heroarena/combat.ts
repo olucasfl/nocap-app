@@ -50,7 +50,7 @@ export function haPunchHits(att: HaPlayerState, tgt: HaPlayerState): boolean {
 }
 
 /** Tipos de poder (spec 093, seção do kit). */
-export type HaAbilityKind = 'blast' | 'dash' | 'leap' | 'pull' | 'slam' | 'guard' | 'thunder' | 'evade' | 'charge' | 'web360' | 'unibeam' | 'bifrost' | 'shock';
+export type HaAbilityKind = 'blast' | 'dash' | 'leap' | 'pull' | 'slam' | 'guard' | 'thunder' | 'evade' | 'charge' | 'web360' | 'unibeam' | 'bifrost' | 'shock' | 'missiles' | 'hammer' | 'ricochet' | 'trap';
 
 export interface HaAbility {
   kind: HaAbilityKind;
@@ -98,6 +98,8 @@ export interface HaKit {
   abilities: [HaAbility, HaAbility, HaAbility];
   /** Ultimate (R): carrega com dano causado e recebido e com o tempo. */
   ult: HaAbility;
+  /** Poder especial (V ou botão direito): Micro-mísseis, Martelo que volta, Escudo ricochete, Armadilha de teia. */
+  special: HaAbility;
   /** Função na equipe e a passiva, em texto (pt-BR). */
   title: string;
   passive: string;
@@ -119,6 +121,7 @@ export const HA_KITS: HaKit[] = [
       ab({ kind: 'guard', name: 'Escudo de energia', cd: 300, windup: 4, duration: 110, takes: 0.5, desc: 'Reduz pela metade o dano que chega.' }),
       ab({ kind: 'dash', name: 'Voo supersônico', cd: 210, windup: 4, knock: 17, knockUp: 1.5, desc: 'Impulso rápido para a frente.' }),
     ],
+    special: ab({ kind: 'missiles', name: 'Micro-mísseis', cd: 360, windup: 10, damage: 9, range: 26, radius: 6, knock: 5, knockUp: 3, desc: 'Salva de 4 mísseis que perseguem os inimigos à frente.' }),
     ult: ab({ kind: 'unibeam', name: 'Unibeam máximo', cd: 0, windup: 48, damage: 9, range: 40, radius: 1.3, knock: 3, knockUp: 1, duration: 66, desc: 'Carrega o reator por 0,8 s e dispara um feixe contínuo que atravessa a arena.' }),
   },
   {
@@ -129,6 +132,7 @@ export const HA_KITS: HaKit[] = [
       ab({ kind: 'evade', name: 'Esquiva', cd: 240, windup: 2, duration: 36, takes: 0, knock: 9, knockUp: 3, desc: 'Pula para trás e fica intocável.' }),
       ab({ kind: 'leap', name: 'Balanço de teia', cd: 150, windup: 4, knock: 14, knockUp: 10, desc: 'Prende a teia no ponto alto mais próximo e balança.' }),
     ],
+    special: ab({ kind: 'trap', name: 'Armadilha de teia', cd: 420, windup: 8, range: 3, radius: 2.2, stun: 60, slow: 150, desc: 'Planta uma teia no chão: quem pisar fica preso e lento.' }),
     ult: ab({ kind: 'web360', name: 'Tempestade de teias', cd: 0, windup: 14, damage: 26, radius: 10, knock: 3, knockUp: 9, stun: 90, slow: 150, desc: 'Salta e dispara teias em 360°, prendendo todos num raio de 10 m.' }),
   },
   {
@@ -139,6 +143,7 @@ export const HA_KITS: HaKit[] = [
       ab({ kind: 'guard', name: 'Postura defensiva', cd: 360, windup: 4, duration: 150, takes: 0.3, parry: 24, desc: 'Ergue o escudo; nos primeiros 0,4 s reflete o golpe de volta.' }),
       ab({ kind: 'charge', name: 'Investida de escudo', cd: 210, windup: 6, damage: 14, range: 4, radius: 1.1, knock: 14, knockUp: 3, desc: 'Corre com o escudo à frente empurrando quem estiver no caminho.' }),
     ],
+    special: ab({ kind: 'ricochet', name: 'Escudo ricochete', cd: 330, windup: 10, damage: 14, range: 18, radius: 10, knock: 6, knockUp: 3, slow: 40, desc: 'Arremessa o escudo: ele salta entre até 3 inimigos.' }),
     ult: ab({ kind: 'shock', name: 'Onda de choque estelar', cd: 0, windup: 16, damage: 22, radius: 9, knock: 22, knockUp: 7, desc: 'Golpeia o chão: onda que arremessa inimigos e dá escudo extra aos aliados.' }),
   },
   {
@@ -149,6 +154,7 @@ export const HA_KITS: HaKit[] = [
       ab({ kind: 'slam', name: 'Campo eletromagnético', cd: 300, windup: 8, damage: 6, radius: 4, knock: 14, knockUp: 4, duration: 60, takes: 0.6, slow: 60, desc: 'Cúpula elétrica que empurra, freia e protege.' }),
       ab({ kind: 'leap', name: 'Voo do martelo', cd: 180, windup: 4, knock: 11, knockUp: 17, desc: 'Lança-se ao céu girando o martelo.' }),
     ],
+    special: ab({ kind: 'hammer', name: 'Martelo que volta', cd: 300, windup: 12, damage: 16, range: 16, radius: 1.2, knock: 8, knockUp: 4, desc: 'Arremessa o martelo em linha reta e ele volta, acertando de novo.' }),
     ult: ab({ kind: 'bifrost', name: 'Impacto da Bifrost', cd: 0, windup: 36, damage: 38, range: 11, radius: 5.5, knock: 12, knockUp: 10, stun: 75, desc: 'Sobe aos céus e desaba no ponto alvo com um raio colossal que atordoa.' }),
   },
 ];
@@ -166,7 +172,7 @@ export const HA_CAST_ANIM = 24;
 export const HA_ULT = { max: 100, perDealt: 0.55, perTaken: 0.3, perTick: 0.012, kill: 8 } as const;
 
 /** Efeitos que o servidor manda para o aparelho desenhar (raio, anel, relâmpago, aura). */
-export const HA_FX = { beam: 1, ring: 2, bolt: 3, aura: 4, pull: 5, web: 6, unibeam: 7, bifrost: 8, shock: 9, swing: 10, arc: 11, orb: 12, parry: 13 } as const;
+export const HA_FX = { beam: 1, ring: 2, bolt: 3, aura: 4, pull: 5, web: 6, unibeam: 7, bifrost: 8, shock: 9, swing: 10, arc: 11, orb: 12, parry: 13, missile: 14, trap: 15, hammer: 16, ricochet: 17 } as const;
 export type HaFxKind = (typeof HA_FX)[keyof typeof HA_FX];
 export interface HaEvent {
   id: number;

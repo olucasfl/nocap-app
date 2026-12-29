@@ -38,7 +38,7 @@ export function haParseInput(raw: unknown): HaInput | null {
   if (!Array.isArray(raw) || raw.length < 5) return null;
   const [seq, mx, mz, yaw, jump, atk, ab, kit] = raw as unknown[];
   if (!num(seq) || !Number.isInteger(seq) || seq < 1 || !num(mx) || !num(mz) || !num(yaw)) return null;
-  return { seq, mx, mz, yaw, jump: jump === 1 || jump === true, atk: atk === 1 || atk === true, ab: ab === 1 || ab === 2 || ab === 3 || ab === 4 ? ab : 0, ...(typeof kit === 'number' && Number.isInteger(kit) && kit >= 0 && kit <= 3 ? { kit } : {}) };
+  return { seq, mx, mz, yaw, jump: jump === 1 || jump === true, atk: atk === 1 || atk === true, ab: ab === 1 || ab === 2 || ab === 3 || ab === 4 || ab === 5 ? ab : 0, ...(typeof kit === 'number' && Number.isInteger(kit) && kit >= 0 && kit <= 3 ? { kit } : {}) };
 }
 
 /**
