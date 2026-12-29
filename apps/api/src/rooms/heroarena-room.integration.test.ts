@@ -112,7 +112,7 @@ describe('Arena de Heróis online com servidor de verdade', () => {
     // O "aparelho" da ana: mundo de previsão só com o cenário fixo, igual ao do navegador.
     const first = ana.frames.at(-1)!.p.find((p) => p[0] === anaSlot)!;
     const cw = new HaWorld({ direct: true });
-    haLoadArena(cw, false);
+    haLoadArena(cw, false, 'cruzamento');
     cw.addPlayer(anaSlot, { x: first[1]!, y: first[2]!, z: first[3]! }, first[7]);
     cw.setSpeed(anaSlot, haKit(ana.snap!.heroarena!.roster.find((r) => r.slot === anaSlot)!.kit).speed); // a classe do herói muda a corrida: a previsão tem que saber
     cw.setPlayerState(anaSlot, stateOf(first));

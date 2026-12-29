@@ -3,7 +3,6 @@ import {
   HA_KITS,
   HA_KIT_NAMES,
   HA_MODES,
-  HA_SPAWNS,
   HaNetSim,
   HaWorld,
   haFrameMsg,
@@ -32,14 +31,14 @@ const END_SHOW_MS = 9000;
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /**
- * Lê uma entrada que veio da rede: `[seq, mx, mz, yaw, jump, atk, ab]` (`atk` e `ab`, o poder 1 (Q), 2 (E) ou 3 (Shift), são opcionais). Qualquer coisa fora disto é descartada (nunca se
+ * Lê uma entrada que veio da rede: `[seq, mx, mz, yaw, jump, atk, ab, kit]` (`atk`, `ab` (1 Q, 2 E, 3 Shift, 4 R/Ultimate) e `kit` (troca de herói, só vale no treino) são opcionais). Qualquer coisa fora disto é descartada (nunca se
  * confia no aparelho; `HaWorld.movePlayer` ainda limita o tamanho do movimento).
  */
 export function haParseInput(raw: unknown): HaInput | null {
   if (!Array.isArray(raw) || raw.length < 5) return null;
-  const [seq, mx, mz, yaw, jump, atk, ab] = raw as unknown[];
+  const [seq, mx, mz, yaw, jump, atk, ab, kit] = raw as unknown[];
   if (!num(seq) || !Number.isInteger(seq) || seq < 1 || !num(mx) || !num(mz) || !num(yaw)) return null;
-  return { seq, mx, mz, yaw, jump: jump === 1 || jump === true, atk: atk === 1 || atk === true, ab: ab === 1 || ab === 2 || ab === 3 ? ab : 0 };
+  return { seq, mx, mz, yaw, jump: jump === 1 || jump === true, atk: atk === 1 || atk === true, ab: ab === 1 || ab === 2 || ab === 3 || ab === 4 ? ab : 0, ...(typeof kit === 'number' && Number.isInteger(kit) && kit >= 0 && kit <= 3 ? { kit } : {}) };
 }
 
 /**
@@ -64,7 +63,7 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
   private bots: Array<{ id: string; kit: number; level: HaBotLevel }> = [];
   private botSeq = 0;
   /** Resultado da última partida (para a tela do fim e do lobby). */
-  private result: { winner: string; rows: Array<{ name: string; kit: number; kills: number; bot: boolean }> } | null = null;
+  private result: { winner: string; rows: Array<{ name: string; kit: number; kills: number; bot: boolean }>; team: number; wave: number; score: number } | null = null;
   /** Quando o fim da partida foi visto: a sala fica uns segundos mostrando o placar antes de fechar. */
   private overAt = 0;
   private startAt = 0;
@@ -72,7 +71,7 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
 
   constructor(opts: EngineOptions) {
     super({ ...opts, maxPlayers: HEROARENA_ROOM_MAX });
-    this.mode = 'treino';
+    this.mode = 'ffa';
     this.settings = { rounds: 1 } as unknown as AnySettings;
   }
 
@@ -136,27 +135,29 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
   protected override beginRound() {
     this.roundIndex = 0;
     this.rounds[0] = {};
+    const mode = haMode(this.mode);
     const world = new HaWorld();
-    haLoadArena(world, true);
+    haLoadArena(world, !mode.map, mode.map || undefined);
     this.net = new HaNetSim(world);
+    this.net.setMode(mode);
     this.slotOf.clear();
     this.result = null;
     this.overAt = 0;
+    // times: cada entrada vai para o time com menos gente (1 pessoa + 3 bots fecha um 2v2)
+    const count = [0, 0];
+    const teamFor = () => { const t = count[0]! <= count[1]! ? 0 : 1; count[t]!++; return t; };
     let slot = 0;
     for (const m of [...this.members.values()].filter((x) => x.connected).sort((a, b) => a.joinedAt - b.joinedAt)) {
       slot++;
       this.slotOf.set(m.id, slot);
-      const sp = HA_SPAWNS[(slot - 1) % HA_SPAWNS.length]!;
-      this.net.join(slot, sp, Math.atan2(-sp.x, sp.z), this.kitOf(m.id));
+      this.net.enter(slot, this.kitOf(m.id), teamFor());
     }
     for (const b of this.bots) {
       slot++;
       if (slot > HEROARENA_ROOM_MAX) break;
       this.botSlot.set(b.id, slot);
-      const sp = HA_SPAWNS[(slot - 1) % HA_SPAWNS.length]!;
-      this.net.addBot(slot, sp, Math.atan2(-sp.x, sp.z), b.kit, b.level);
+      this.net.enter(slot, b.kit, teamFor(), b.level);
     }
-    this.net.setMode(haMode(this.mode));
     this.startAt = this.gnow() + HEROARENA_COUNTDOWN_MS;
     this.phase = 'show';
     this.phaseEndsAt = this.startAt;
@@ -270,7 +271,8 @@ export class HeroArenaRoomEngine extends ColorRoomEngine {
       return { name: 'Herói', bot: false, kit: 0 };
     };
     const rows = f.p.map((r) => ({ ...nameOf(r[0]!), kills: r[11] ?? 0 })).sort((a, b) => b.kills - a.kills);
-    this.result = { winner: f.w === undefined || f.w < 0 ? '' : nameOf(f.w).name, rows };
+    const hs = this.net.hordeScore;
+    this.result = { winner: f.w === undefined || f.w < 0 ? '' : nameOf(f.w).name, rows, team: this.net.winningTeam, wave: hs.wave, score: hs.score };
   }
 
   /** A sala está com a partida viva (o quadro `has` sai daqui). */

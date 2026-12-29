@@ -13,6 +13,7 @@ import { HeroRig, type HeroAvatar, type RigIn } from './HeroRig';
 import { HeroModel, loadHeroModel, type HeroAsset } from './HeroModel';
 import { HERO_KINDS, heroGlowColor, heroKindOf, heroTrimColor, type HeroKind } from './HeroGear';
 import { decorateArena, makeMaterials, makeSky, worldUV } from './ArenaLook';
+import { MapScenery } from './MapScenery';
 
 /** Qualidade gráfica (spec 093, fase 3). Baixa roda em celular fraco; alta é para computador. */
 export type HeroQuality = 'baixa' | 'media' | 'alta';
@@ -58,7 +59,12 @@ export class HeroScene {
   private clock = 0;
   private shakeAmp = 0;
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** Cenário do mapa (spec 094); sem mapa é a arena antiga do teste. */
+  private scenery: MapScenery | null = null;
+  private readonly mapId: string;
+
+  constructor(canvas: HTMLCanvasElement, mapId = '') {
+    this.mapId = mapId;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -80,28 +86,37 @@ export class HeroScene {
     const sc = sun.shadow.camera;
     sc.left = sc.bottom = -45; sc.right = sc.top = 45; sc.near = 1; sc.far = 120;
     this.scene.add(sun, new THREE.HemisphereLight(0x9db8ff, 0x3a3f4a, 0.65));
-    this.scene.add(makeSky(sun.position));
+    if (mapId) {
+      // cada modo tem a sua arena: céu, luz, névoa e materiais vêm do mapa
+      this.scenery = new MapScenery(this.scene, mapId, readHeroQuality());
+      sun.color.setHex(this.scenery.sunColor);
+      sun.intensity = mapId === 'danger' ? 2.4 : 2.2;
+      sc.left = sc.bottom = -38; sc.right = sc.top = 38; sc.far = 140;
+      this.scene.add(sun.target);
+    } else {
+      this.scene.add(makeSky(sun.position));
 
-    const mats = makeMaterials();
-    HA_ARENA_BOXES.forEach((b, i) => {
-      const geo = new THREE.BoxGeometry(b.h.x * 2, b.h.y * 2, b.h.z * 2);
-      worldUV(geo, new THREE.Vector3(b.c.x, b.c.y, b.c.z), i === 0 ? 4 : 3);
-      const m = new THREE.Mesh(geo, i === 0 ? mats.ground : mats.stone);
-      m.position.set(b.c.x, b.c.y, b.c.z);
-      if (b.rot) m.quaternion.set(b.rot.x, b.rot.y, b.rot.z, b.rot.w);
-      m.castShadow = i > 0;
-      m.receiveShadow = true;
-      this.scene.add(m);
-    });
+      const mats = makeMaterials();
+      HA_ARENA_BOXES.forEach((b, i) => {
+        const geo = new THREE.BoxGeometry(b.h.x * 2, b.h.y * 2, b.h.z * 2);
+        worldUV(geo, new THREE.Vector3(b.c.x, b.c.y, b.c.z), i === 0 ? 4 : 3);
+        const m = new THREE.Mesh(geo, i === 0 ? mats.ground : mats.stone);
+        m.position.set(b.c.x, b.c.y, b.c.z);
+        if (b.rot) m.quaternion.set(b.rot.x, b.rot.y, b.rot.z, b.rot.w);
+        m.castShadow = i > 0;
+        m.receiveShadow = true;
+        this.scene.add(m);
+      });
 
-    HA_PROP_SPAWNS.forEach((p, i) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(p.h.x * 2, p.h.y * 2, p.h.z * 2), p.h.z > 1 ? mats.car : mats.crate);
-      m.castShadow = m.receiveShadow = true;
-      m.position.set(p.c.x, p.c.y, p.c.z);
-      this.props.set(1000 + i, m);
-      this.scene.add(m);
-    });
-    this.dress = decorateArena(this.scene);
+      HA_PROP_SPAWNS.forEach((p, i) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(p.h.x * 2, p.h.y * 2, p.h.z * 2), p.h.z > 1 ? mats.car : mats.crate);
+        m.castShadow = m.receiveShadow = true;
+        m.position.set(p.c.x, p.c.y, p.c.z);
+        this.props.set(1000 + i, m);
+        this.scene.add(m);
+      });
+      this.dress = decorateArena(this.scene);
+    }
 
     this.setQuality(readHeroQuality());
     // o modelo carrega em segundo plano: até chegar (ou se falhar) os heróis usam o esqueleto de cubos
@@ -109,6 +124,16 @@ export class HeroScene {
       (g) => { this.model = g; this.swapToModel(); },
       () => undefined,
     );
+  }
+
+  /** Estado do modo vindo do servidor (cor da zona, orbs, onda, zona de morte súbita). */
+  setModeView(v: Parameters<MapScenery['setMode']>[0]): void {
+    this.scenery?.setMode(v);
+  }
+
+  /** Pulso da grade holográfica do treino. */
+  pulseGrid(x: number, z: number): void {
+    this.scenery?.pulse(x, z, this.clock);
   }
 
   kindOf(slot: number): HeroKind {
@@ -327,6 +352,13 @@ export class HeroScene {
   render(cam: HaCameraPose, dt = 1 / 60): void {
     this.clock += dt;
     this.dress?.update(this.clock);
+    this.scenery?.update(this.clock, dt);
+    if (this.scenery) {
+      // a sombra segue o foco da câmera: o mapa é maior que o quadro de sombra
+      const l = cam.look;
+      this.sun.target.position.set(l.x, l.y, l.z);
+      this.sun.position.set(l.x - 22, l.y + 40, l.z + 16);
+    }
     const k = this.shakeAmp;
     this.shakeAmp = k > 0.002 ? k * Math.exp(-dt * 9) : 0;
     this.camera.position.set(cam.pos.x + (Math.random() - 0.5) * k, cam.pos.y + (Math.random() - 0.5) * k, cam.pos.z + (Math.random() - 0.5) * k);
@@ -361,6 +393,7 @@ export class HeroScene {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
     });
+    this.scenery?.dispose();
     this.composer?.dispose();
     this.renderer.dispose();
   }

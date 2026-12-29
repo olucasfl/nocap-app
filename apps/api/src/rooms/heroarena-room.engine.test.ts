@@ -198,7 +198,7 @@ describe('bots e modos', () => {
     room.join('ana', 'ana');
     room.configure('ana', { mode: 'abates' });
     expect((room as unknown as { mode: string }).mode).toBe('abates');
-    expect(() => room.configure('ana', { mode: 'livre' })).toThrow(RoomError);
+    expect(() => room.configure('ana', { mode: 'inexistente' })).toThrow(RoomError);
   });
 
   it('modo com tempo: a partida acaba, mostra o placar e a sala vai para o fim com o resultado', () => {

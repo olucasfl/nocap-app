@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { HA_ACT, HA_DT, HaWorld, haCameraPose, haInit, haLoadArena, HA_SPAWNS, type HaInput } from '@nocap/games/heroarena';
+import { HA_ACT, HA_DT, HaWorld, haCameraPose, haInit, haLoadArena, haMap, HA_SPAWNS, type HaInput } from '@nocap/games/heroarena';
 import { HeroScene } from './HeroScene';
 
 const ME = 1;
@@ -25,14 +25,18 @@ export function HeroArenaTestPage() {
     void haInit().then(() => {
       if (dead) return;
       const world = new HaWorld();
-      haLoadArena(world, true);
-      const spawn = HA_SPAWNS[0]!;
+      // `?mapa=bifrost|torre|cruzamento|reator|danger` abre um dos 5 mapas (spec 094); `?px=&pz=` muda onde o herói nasce
+      const qs = new URLSearchParams(location.search);
+      const mapId = qs.get('mapa') ?? '';
+      haLoadArena(world, !mapId, mapId || undefined);
+      const base = mapId ? haMap(mapId).ffa[0]! : HA_SPAWNS[0]!;
+      const spawn = { x: Number(qs.get('px') ?? base.x), y: Number(qs.get('py') ?? base.y), z: Number(qs.get('pz') ?? base.z) };
       world.addPlayer(ME, spawn);
-      const scene = new HeroScene(canvas);
+      const scene = new HeroScene(canvas, mapId);
 
       const keys = new Set<string>();
       let yaw = Number(new URLSearchParams(location.search).get('yaw')) || 0;
-      let pitch = 0.25;
+      let pitch = Number(new URLSearchParams(location.search).get('pitch') ?? 0.25);
       let seq = 0;
       let jumpQueued = false;
       const down = (e: KeyboardEvent) => {
