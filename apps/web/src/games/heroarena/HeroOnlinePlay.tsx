@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  HA_ACT, HA_COMBAT, HA_DT, haKit, haMode, HaPredictor, HaWorld, haCameraPose, haInit, haLoadArena,
+  HA_ACT, HA_COMBAT, HA_DT, haKit, haMode, HaPredictor, HaWorld, haCameraPose, haInit, haLoadArena, type HaModeView,
   type HaAct, type HaInput, type HaPlayerState, type HaPropState,
 } from '@nocap/games/heroarena';
 import { useRoom, type HeroArenaRoomState } from '@/lib/rooms';
 import { roomLink, type HeroLink } from './heroLink';
 import { HeroScene, readHeroQuality, type HeroQuality } from './HeroScene';
-import { kitOfSlot, setSlotKits } from './HeroGear';
+import { kitOfSlot, setSlotKits, HERO_KINDS } from './HeroGear';
 import { HeroHud, EMPTY_HUD, type HudData } from './HeroHud';
 import { heroSfx } from './HeroSfx';
 import { HeroFx } from './HeroFx';
@@ -18,7 +18,7 @@ import { getHeroSettings, useHeroSettings } from './settings';
 import './theme.css';
 
 /** Quadro do servidor (`has`): ver `HaFrameMsg` na sala. */
-interface Frame { t: number; ack: number; p: number[][]; r: number[][]; e?: number[][]; at: number; tl?: number; w?: number }
+interface Frame { m?: HaModeView; t: number; ack: number; p: number[][]; r: number[][]; e?: number[][]; at: number; tl?: number; w?: number }
 
 /** Os outros heróis e as coisas são desenhados este tanto de tempo no passado, para sempre haver dois quadros para misturar. */
 const INTERP_MS = 100;
@@ -115,8 +115,9 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
     void haInit().then(() => {
       if (dead) return;
       const world = new HaWorld({ direct: true });
-      haLoadArena(world, false);
-      const scene = new HeroScene(canvas);
+      const modeDef = haMode(modeId);
+      haLoadArena(world, !modeDef.map, modeDef.map || undefined);
+      const scene = new HeroScene(canvas, modeDef.map);
       sceneRef.current = scene;
       const fx = new HeroFx(fxEl.current!);
       const lastHp = new Map<number, number>();
@@ -138,6 +139,10 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
       let punchUntil = 0;
       let punchCd = 0;
       let myCd: [number, number, number] = [0, 0, 0];
+      let myUlt = 0, myShield = 0, myMaxHpNow: number = myMaxHp, myKit = kitOfSlot(mySlot), myTeam = -1, mySt = 0;
+      let modeView: HaModeView | null = null;
+      let winTeam = -1;
+      let kitWant = -1;
       let myGuard = false;
       let hudHp: number = myMaxHp;
       let locked = false;
@@ -146,11 +151,15 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
       let winner: number | null = null;
       // fração livre da câmera, suavizada: encosta rápido (sem atravessar parede) e solta devagar (sem piscar no pulo)
       let camFree = 1;
+      let fovNow: number = getHeroSettings().fov;
 
       const unsub = linkRef.current.subscribe((m) => {
         const f = { ...(m as Omit<Frame, 'at'>), at: performance.now() };
         left = f.tl === undefined ? -1 : Math.ceil(f.tl / 60);
         winner = f.w === undefined ? null : f.w;
+        modeView = f.m ?? null;
+        scene.setModeView(f.m);
+        winTeam = f.m?.wt ?? -1;
         frames.push(f);
         if (frames.length > 30) frames.shift();
         // efeitos de poder: desenha uma vez cada (o servidor repete os recentes em todo quadro)
@@ -174,7 +183,11 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
             }
           }
         }
-        for (const r of f.p) lastHpAll.set(r[0]!, r[9] ?? 0);
+        for (const r of f.p) {
+          lastHpAll.set(r[0]!, r[9] ?? 0);
+          const kk = HERO_KINDS[r[18] ?? -1];
+          if (kk && !(r[21]! & 16)) scene.setKind(r[0]!, kk);
+        }
         // dano nos outros: o alvo pisca, o número sobe e a mira marca o acerto
         for (const r of f.p) {
           const slot = r[0]!;
@@ -222,6 +235,7 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
         myKills = row[11] ?? 0;
         myCd = [row[13] ?? 0, row[14] ?? 0, row[15] ?? 0];
         myGuard = row[12] === 1;
+        myUlt = row[16] ?? 0; myTeam = row[17] ?? -1; myKit = row[18] ?? myKit; myMaxHpNow = row[19] ?? myMaxHpNow; myShield = row[20] ?? 0; mySt = row[21] ?? 0;
         const before = world.playerState(mySlot)!;
         lastErr = predictor.reconcile(stateOf(row), f.ack);
         worstErr = Math.max(worstErr * 0.98, lastErr);
@@ -244,6 +258,8 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
         if (e.code === 'Space') { jumpQueued = true; e.preventDefault(); }
         if (e.code === 'KeyF' && !e.repeat) atkQueued = true;
         if (e.code === 'KeyQ' && !e.repeat) abQueued = 1;
+        if (e.code === 'KeyR' && !e.repeat) abQueued = 4;
+        if (/^Digit[1-4]$/.test(e.code) && !e.repeat) kitWant = Number(e.code.slice(5)) - 1;
         if (e.code === 'KeyE' && !e.repeat) abQueued = 2;
         if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) abQueued = 3;
       };
@@ -322,7 +338,9 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
             jump: !dead && (jumpQueued || keys.has('Space')),
             atk: !dead && atkQueued,
             ab: dead ? 0 : abQueued,
+            kit: kitWant >= 0 && kitWant !== myKit && modeId === 'treino' ? kitWant : undefined,
           };
+          kitWant = -1;
           if (input.atk && punchCd <= 0) heroSfx.swing();
           if (input.ab && myCd[input.ab - 1] === 0) heroSfx.power((input.ab - 1) as 0 | 1 | 2);
           if (input.atk && punchCd <= 0) { punchUntil = now + HA_COMBAT.punchAnim * HA_DT * 1000; punchCd = HA_COMBAT.punchCooldown * HA_DT * 1000; }
@@ -330,7 +348,7 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
           abQueued = 0;
           jumpQueued = false;
           predictor.predict(input);
-          linkRef.current.send([input.seq, input.mx, input.mz, input.yaw, input.jump ? 1 : 0, input.atk ? 1 : 0, input.ab ?? 0]);
+          linkRef.current.send([input.seq, input.mx, input.mz, input.yaw, input.jump ? 1 : 0, input.atk ? 1 : 0, input.ab ?? 0, input.kit ?? -1]);
         }
         punchCd -= dt * 1000;
         // setas olham (teclado, acessibilidade e quem joga sem captura de mouse)
@@ -397,6 +415,10 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
             y: cam.pivot.y + (cam.want.y - cam.pivot.y) * f,
             z: cam.pivot.z + (cam.want.z - cam.pivot.z) * f,
           };
+          // FOV dinâmico: abre com a velocidade (correr, balançar, voar)
+          const spd = Math.hypot(me.vx, me.vz) + Math.max(0, Math.abs(me.vy) - 6) * 0.6;
+          fovNow += (getHeroSettings().fov + Math.min(14, spd * 0.9) - fovNow) * (1 - Math.exp(-dt * 5));
+          scene.setFov(fovNow);
           scene.render({ ...cam, pos }, dt);
         }
         if (now - hudAt > 100) {
@@ -404,10 +426,11 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
           hudHp = myHp;
           const board: HudData['board'] = [];
           const lastF = frames[frames.length - 1];
-          for (const r of lastF?.p ?? []) board.push({ slot: r[0]!, hp: r[0] === mySlot ? hudHp : r[9] ?? 0, kills: r[11] ?? 0 });
+          for (const r of lastF?.p ?? []) board.push({ slot: r[0]!, hp: r[0] === mySlot ? hudHp : r[9] ?? 0, kills: r[11] ?? 0, team: r[17] ?? -1, kit: r[18] ?? 0, ult: Math.floor(r[16] ?? 0), st: r[21] ?? 0 });
           hudSink.current({
             hp: myHp, kills: myKills, cd: myCd, guard: myGuard, ping: linkRef.current.rtt(), err: lastErr, worst: worstErr,
             pending: predictor?.pendingCount ?? 0, board, locked, left, winner,
+            ult: myUlt, shield: myShield, maxHp: myMaxHpNow, kit: myKit, team: myTeam, st: mySt, act: myAct, mode: modeView, winTeam,
           });
         }
       };
@@ -419,7 +442,7 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
       cancelAnimationFrame(raf);
       cleanup.forEach((fn) => fn());
     };
-  }, [mySlot]);
+  }, [mySlot, modeId]);
 
   return (
     <div className="hx" style={{ position: 'fixed', inset: 0, background: '#0a1020' }}>
@@ -440,6 +463,7 @@ export function HeroOnlinePlay({ mySlot, link: linkProp, roster: rosterProp, onA
         data={hud}
         perf={settings.perf}
         showBoard={board}
+        modeId={modeId}
         onMenu={() => { if (document.pointerLockElement) document.exitPointerLock(); else menuSink.current(true); }}
       />
       {menu && (

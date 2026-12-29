@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { HA_ACT, HA_BODY, HA_COMBAT, HA_DT, HA_FX, HA_KITS, type HaKit, HaNetSim, HaPredictor, HaWorld, haAimDir, haCameraPose, haInit, haLoadArena, type HaInput } from './index';
+import { HA_ACT, HA_BODY, HA_CAM, HA_COMBAT, HA_DT, HA_FX, HA_KITS, type HaKit, HaNetSim, HaPredictor, HaWorld, haAimDir, haCameraPose, haInit, haLoadArena, type HaInput } from './index';
 
 beforeAll(async () => { await haInit(); });
 
@@ -118,7 +118,7 @@ describe('câmera em terceira pessoa', () => {
     run(w, 30, () => inp());
     const s = w.playerState(1)!;
     const c = haCameraPose(w, s, 0, 0.2, 1);
-    expect(Math.hypot(c.pos.x - c.look.x, c.pos.y - c.look.y, c.pos.z - c.look.z)).toBeGreaterThan(4);
+    expect(Math.hypot(c.pos.x - c.look.x, c.pos.y - c.look.y, c.pos.z - c.look.z)).toBeGreaterThan(HA_CAM.dist - 0.1);
     expect(c.pos.z).toBeGreaterThan(s.z); // atrás de quem olha para -Z
   });
 

@@ -29,9 +29,9 @@ export const HA_CENTER_Y = HA_BODY.halfHeight + HA_BODY.radius;
 
 /** Câmera em terceira pessoa. */
 export const HA_CAM = {
-  dist: 4.2,
+  dist: 3.1,
   /** Deslocamento lateral (ombro direito) e altura do pivô sobre os pés. */
-  shoulder: 0.55,
+  shoulder: 0.8,
   pivotY: 1.55,
   minPitch: -1.1,
   maxPitch: 1.2,

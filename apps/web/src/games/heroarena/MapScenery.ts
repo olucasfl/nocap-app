@@ -70,19 +70,19 @@ const grain = (g: CanvasRenderingContext2D, s: number, n: number, a: number, lig
 
 /** Pedra rúnica de Asgard: blocos dourados e cinza com juntas fundas e entalhes. */
 const stoneRunic = () => pbr(512, 1.6, (c, h, r, s) => {
-  c.fillStyle = '#7d6a45'; c.fillRect(0, 0, s, s); h.fillStyle = '#808080'; h.fillRect(0, 0, s, s); r.fillStyle = '#2b2b2b'; r.fillRect(0, 0, s, s);
+  c.fillStyle = '#c9a257'; c.fillRect(0, 0, s, s); h.fillStyle = '#808080'; h.fillRect(0, 0, s, s); r.fillStyle = '#2b2b2b'; r.fillRect(0, 0, s, s);
   const n = 4, b = s / n;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const j = (rnd() - 0.5) * 20;
-    c.fillStyle = `rgb(${125 + j},${106 + j},${69 + j})`; c.fillRect(x * b + 3, y * b + 3, b - 6, b - 6);
+    c.fillStyle = `rgb(${215 + j},${176 + j},${98 + j})`; c.fillRect(x * b + 3, y * b + 3, b - 6, b - 6);
     h.fillStyle = `rgb(${150 + j},${150 + j},${150 + j})`; h.fillRect(x * b + 3, y * b + 3, b - 6, b - 6);
     r.fillStyle = `rgb(${40 + rnd() * 30},${40 + rnd() * 30},${40 + rnd() * 30})`; r.fillRect(x * b + 3, y * b + 3, b - 6, b - 6);
   }
-  grain(c, s, 6000, 0.1); grain(h, s, 2500, 0.08);
+  grain(c, s, 1500, 0.04);
 });
 const concreteWet = () => pbr(512, 1.2, (c, h, r, s) => {
   c.fillStyle = '#2f3540'; c.fillRect(0, 0, s, s); h.fillStyle = '#7a7a7a'; h.fillRect(0, 0, s, s); r.fillStyle = '#9a9a9a'; r.fillRect(0, 0, s, s);
-  grain(c, s, 9000, 0.12); grain(h, s, 3500, 0.1);
+  grain(c, s, 2500, 0.05);
   // poças: rugosidade baixa (reflexo forte) e relevo liso
   for (let i = 0; i < 9; i++) {
     const x = rnd() * s, y = rnd() * s, rad = 30 + rnd() * 70;
@@ -110,7 +110,7 @@ const titanium = () => pbr(512, 2.5, (c, h, r, s) => {
 });
 const asphalt = () => pbr(512, 1.3, (c, h, r, s) => {
   c.fillStyle = '#1b1c22'; c.fillRect(0, 0, s, s); h.fillStyle = '#707070'; h.fillRect(0, 0, s, s); r.fillStyle = '#7a7a7a'; r.fillRect(0, 0, s, s);
-  grain(c, s, 16000, 0.2); grain(h, s, 5000, 0.15);
+  grain(c, s, 5000, 0.07);
   for (let i = 0; i < 6; i++) {
     const x = rnd() * s, y = rnd() * s, rad = 40 + rnd() * 80;
     const gr = r.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, '#101010'); gr.addColorStop(1, 'rgba(0,0,0,0)'); r.fillStyle = gr; r.fillRect(x - rad, y - rad, rad * 2, rad * 2);
@@ -119,7 +119,7 @@ const asphalt = () => pbr(512, 1.3, (c, h, r, s) => {
 });
 const steelRivets = () => pbr(512, 2, (c, h, r, s) => {
   c.fillStyle = '#58463a'; c.fillRect(0, 0, s, s); h.fillStyle = '#808080'; h.fillRect(0, 0, s, s); r.fillStyle = '#6a6a6a'; r.fillRect(0, 0, s, s);
-  grain(c, s, 7000, 0.18); grain(h, s, 2500, 0.08);
+  grain(c, s, 1500, 0.04);
   c.strokeStyle = '#25190f'; c.lineWidth = 5; h.strokeStyle = '#222'; h.lineWidth = 7;
   for (const g of [c, h]) { g.strokeRect(4, 4, s - 8, s - 8); g.beginPath(); g.moveTo(s / 2, 0); g.lineTo(s / 2, s); g.stroke(); }
   for (let x = 24; x < s; x += 56) for (const y of [18, s - 18, s / 2 + 18, s / 2 - 18]) {
@@ -168,11 +168,18 @@ function runeEmissive(color: string): THREE.CanvasTexture {
 function windowsEmissive(): THREE.CanvasTexture {
   const [c, g] = canvas(256);
   g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) if (rnd() > 0.45) {
-    const w = rnd();
-    g.fillStyle = w > 0.8 ? '#ff5fc0' : w > 0.5 ? '#6fe3ff' : '#ffd890';
-    g.fillRect(x * 32 + 5, y * 16 + 3, 22, 10);
+  // fileiras alinhadas: cada andar acende por inteiro ou em trechos, em luz quente ou ciano suave
+  for (let y = 0; y < 16; y++) {
+    const warm = rnd() > 0.35;
+    const lit = rnd() > 0.3;
+    for (let x = 0; x < 8; x++) {
+      if (!lit && rnd() > 0.25) continue;
+      g.fillStyle = warm ? '#ffcf8a' : '#8fe6ff';
+      g.globalAlpha = 0.55 + rnd() * 0.3;
+      g.fillRect(x * 32 + 6, y * 16 + 4, 20, 8);
+    }
   }
+  g.globalAlpha = 1;
   return tex(c, true);
 }
 function neonSign(text: string, color: string, bg = '#08060f'): THREE.CanvasTexture {
@@ -191,7 +198,7 @@ function neonSign(text: string, color: string, bg = '#08060f'): THREE.CanvasText
 
 function standardFrom(set: PbrSet, o: THREE.MeshPhysicalMaterialParameters & { repeat?: number }): THREE.MeshPhysicalMaterial {
   const m = new THREE.MeshPhysicalMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap, aoMap: set.aoMap, ...o });
-  m.normalScale = new THREE.Vector2(1, 1);
+  m.normalScale = new THREE.Vector2(0.2, 0.2);
   return m;
 }
 
@@ -201,9 +208,9 @@ function materialsFor(id: HaMap['id'], theme: HaMap['theme']): { table: MatTable
   const grate = gratingAlpha();
   if (id === 'bifrost') {
     const st = stoneRunic();
-    const gold = new THREE.MeshPhysicalMaterial({ ...{ map: st.map, normalMap: st.normalMap, aoMap: st.aoMap }, color: 0xffd27a, metalness: 0.9, roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08 });
-    gold.normalScale = new THREE.Vector2(1.2, 1.2);
-    const stone = standardFrom(st, { color: 0xb8a37a, metalness: 0.1, roughness: 0.85 });
+    const gold = new THREE.MeshPhysicalMaterial({ ...{ map: st.map, normalMap: st.normalMap, aoMap: st.aoMap }, color: 0xffe2a0, metalness: 0.95, roughness: 0.12, envMapIntensity: 2.2, clearcoat: 1, clearcoatRoughness: 0.08 });
+    gold.normalScale = new THREE.Vector2(0.2, 0.2);
+    const stone = standardFrom(st, { color: 0xb59a63, metalness: 0.55, roughness: 0.32, clearcoat: 0.6 });
     const rune = standardFrom(st, { color: 0x9aa0b8, metalness: 0.2, roughness: 0.7, emissive: 0x2a6bff, emissiveMap: runeEmissive('#4aa8ff'), emissiveIntensity: 2.5 });
     return { table: { default: stone, floor: gold, deck: gold, rune, pillar: stone, rail: gold, wall: stone, step: stone }, tile: { floor: 6, deck: 4, step: 3 } };
   }
@@ -246,7 +253,7 @@ function materialsFor(id: HaMap['id'], theme: HaMap['theme']): { table: MatTable
 function lightCone(color: number, radius: number, height: number): THREE.Mesh {
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-    uniforms: { c: { value: new THREE.Color(color) }, k: { value: 0.5 }, t: { value: 0 } },
+    uniforms: { c: { value: new THREE.Color(color) }, k: { value: 0.1 }, t: { value: 0 } },
     vertexShader: `varying vec3 vN; varying vec3 vV; varying float vY;
       void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vY = position.y; gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `varying vec3 vN; varying vec3 vV; varying float vY; uniform vec3 c; uniform float k; uniform float t;
@@ -321,14 +328,14 @@ function skyFor(id: HaMap['id'], theme: HaMap['theme']): THREE.Mesh {
                    mix(mix(n(i+vec3(0,0,1)),n(i+vec3(1,0,1)),f.x),mix(n(i+vec3(0,1,1)),n(i+vec3(1,1,1)),f.x),f.y),f.z); }
       vec3 sky(vec3 d){
         float a = noise(d*3.0)*0.6 + noise(d*7.0)*0.3 + noise(d*15.0)*0.1;
-        vec3 neb = mix(vec3(0.05,0.02,0.18), vec3(0.55,0.15,0.65), smoothstep(0.35,0.8,a));
-        neb = mix(neb, vec3(0.1,0.45,0.85), smoothstep(0.55,0.95,noise(d*4.0+7.0)) * 0.7);
+        vec3 neb = mix(vec3(0.05,0.02,0.18), vec3(0.30,0.07,0.38), smoothstep(0.4,0.85,a));
+        neb = mix(neb, vec3(0.05,0.22,0.5), smoothstep(0.6,0.95,noise(d*4.0+7.0)) * 0.6);
         float st = step(0.996, n(floor(d*220.0)));
         float hz = pow(1.0-abs(d.y), 6.0);
-        return neb + vec3(st) + vec3(1.0,0.7,0.3) * hz * 0.5;
+        return neb + vec3(st) + vec3(1.0,0.7,0.3) * hz * 0.22;
       }`,
     torre: `vec3 sky(vec3 d){ float h=clamp(d.y,-0.1,1.0); vec3 c = mix(vec3(0.08,0.12,0.2), vec3(0.01,0.02,0.06), smoothstep(0.0,0.6,h)); float st=step(0.997,fract(sin(dot(floor(d*240.0),vec3(12.9,78.2,37.7)))*43758.5)); return c + vec3(st)*smoothstep(0.3,0.9,h); }`,
-    cruzamento: `vec3 sky(vec3 d){ float h=clamp(d.y,-0.1,1.0); vec3 c = mix(vec3(0.35,0.08,0.38), vec3(0.03,0.02,0.1), smoothstep(0.0,0.5,h)); return c; }`,
+    cruzamento: `vec3 sky(vec3 d){ float h=clamp(d.y,-0.1,1.0); vec3 c = mix(vec3(0.16,0.04,0.2), vec3(0.015,0.01,0.06), smoothstep(0.0,0.5,h)); return c; }`,
     reator: `vec3 sky(vec3 d){ float h=clamp(d.y,-0.1,1.0); return mix(vec3(0.25,0.08,0.02), vec3(0.03,0.015,0.01), smoothstep(0.0,0.5,h)); }`,
     danger: `vec3 sky(vec3 d){ float h=clamp(d.y,-0.1,1.0); return mix(vec3(0.86,0.88,0.92), vec3(0.62,0.66,0.74), smoothstep(0.0,0.8,h)); }`,
   };
@@ -373,8 +380,10 @@ export class MapScenery {
     const { table, tile } = materialsFor(m.id, m.theme);
 
     // sol, névoa e fundo do mapa
-    scene.background = new THREE.Color(m.theme.fog);
-    scene.fog = m.id === 'cruzamento' ? new THREE.FogExp2(m.theme.fog, 0.014) : new THREE.Fog(m.theme.fog, m.theme.fogNear, m.theme.fogFar);
+    const deep: Record<string, number> = { bifrost: 0x0b0716, torre: 0x070912, cruzamento: 0x0b0716, reator: 0x120805 };
+    const fogCol = deep[m.id] ?? m.theme.fog;
+    scene.background = new THREE.Color(fogCol);
+    scene.fog = m.id === 'danger' ? new THREE.Fog(m.theme.fog, m.theme.fogNear, m.theme.fogFar) : new THREE.FogExp2(fogCol, m.id === 'reator' ? 0.011 : m.id === 'cruzamento' ? 0.01 : 0.008);
     const sky = skyFor(m.id, m.theme);
     this.group.add(sky);
 
@@ -583,7 +592,7 @@ export class MapScenery {
   /** Horizonte de metrópole: prédios longe com janelas emissivas. */
   private addSkyline(t: HaMap['theme'], n: number): void {
     const wi = windowsEmissive();
-    const mat = new THREE.MeshStandardMaterial({ color: 0x0c1020, emissiveMap: wi, emissive: 0xffffff, emissiveIntensity: 1.4, roughness: 0.9 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0x070a14, emissiveMap: wi, emissive: 0xffffff, emissiveIntensity: 1.2, roughness: 0.1, metalness: 0.9 });
     void t;
     for (let i = 0; i < n * 4; i++) {
       const a = (i / (n * 4)) * Math.PI * 2 + rnd() * 0.1;

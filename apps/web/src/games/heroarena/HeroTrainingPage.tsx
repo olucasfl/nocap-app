@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { HA_BOT_LEVELS, HA_KITS, HA_MODES, type HaBotLevel } from '@nocap/games/heroarena';
+import { HA_BOT_LEVELS, HA_KITS, HA_MODES_SHOWN, haMap, type HaBotLevel } from '@nocap/games/heroarena';
 import { HeroOnlinePlay } from './HeroOnlinePlay';
 import { HeroHangar } from './HeroHangar';
 import { ALL_HEROES } from './heroInfo';
@@ -22,7 +22,7 @@ function pickBots(mine: number, n: number): number[] {
  */
 export function HeroTrainingPage() {
   const [kit, setKit] = useState(0);
-  const [mode, setMode] = useState<string>(HA_MODES[0]!.id);
+  const [mode, setMode] = useState<string>(HA_MODES_SHOWN[0]!.id);
   const [count, setCount] = useState(3);
   const [level, setLevel] = useState<HaBotLevel>(1);
   const [cfg, setCfg] = useState<LocalConfig | null>(null);
@@ -47,8 +47,11 @@ export function HeroTrainingPage() {
     return <HeroOnlinePlay key={round} mySlot={LOCAL_ME} link={game.link} roster={roster} mode={cfg.mode} onAgain={() => setRound((n) => n + 1)} />;
   }
 
-  const start = () => setCfg({ kit, mode, level, bots: pickBots(kit, count) });
-  const m = HA_MODES.find((x) => x.id === mode)!;
+  const start = () => setCfg({ kit, mode, level, bots: pickBots(kit, botCount) });
+  const m = HA_MODES_SHOWN.find((x) => x.id === mode)!;
+  const solo = m.kind === 'horde' || m.kind === 'training';
+  const botCount = solo ? 0 : Math.max(m.min - 1, Math.min(count, m.max - 1));
+  const mapName = m.map ? haMap(m.map).name : '';
 
   return (
     <div className="hx hx-screen">
@@ -61,15 +64,20 @@ export function HeroTrainingPage() {
           <section className="hx-box hx-menu" aria-label="Regras do treino">
             <h2>Modo</h2>
             <div className="hx-opts" role="radiogroup" aria-label="Modo">
-              {HA_MODES.map((x) => (
+              {HA_MODES_SHOWN.map((x) => (
                 <button key={x.id} type="button" role="radio" aria-checked={mode === x.id} className={`hx-opt${mode === x.id ? ' on' : ''}`} onClick={() => setMode(x.id)}>
                   <b>{x.name}</b>
                   <span>{x.desc}</span>
+                  {x.map && <small className="hx-mapname">Mapa: {haMap(x.map).name}</small>}
                 </button>
               ))}
             </div>
-            <h2 style={{ marginTop: 14 }}>Bots: {count}</h2>
-            <input className="hx-range" type="range" min={1} max={7} value={count} onChange={(e) => setCount(Number(e.target.value))} aria-label="Quantidade de bots" />
+            {!solo && <>
+              <h2 style={{ marginTop: 14 }}>Bots: {botCount}</h2>
+              <input className="hx-range" type="range" min={Math.max(1, m.min - 1)} max={m.max - 1} value={botCount} onChange={(e) => setCount(Number(e.target.value))} aria-label="Quantidade de bots" />
+            </>}
+            {solo && <p className="hx-tag" style={{ marginTop: 14 }}>{m.kind === 'horde' ? 'A horda vem em ondas: você enfrenta os inimigos do mapa.' : 'Sala livre: bonecos de treino, recarga infinita e troca de herói com 1 a 4.'}</p>}
+            {mapName && <p className="hx-mapbadge">{mapName}</p>}
             <h2 style={{ marginTop: 14 }}>Dificuldade</h2>
             <div className="hx-seg" role="radiogroup" aria-label="Dificuldade">
               {HA_BOT_LEVELS.map((n, i) => (

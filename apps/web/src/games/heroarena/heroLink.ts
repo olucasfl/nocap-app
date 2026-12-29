@@ -1,4 +1,4 @@
-import { HA_DT, HA_SPAWNS, HaNetSim, HaWorld, haFrameMsg, haInit, haLoadArena, haMode, type HaBotLevel, type HaFrameMsg } from '@nocap/games/heroarena';
+import { HA_DT, HaNetSim, HaWorld, haFrameMsg, haInit, haLoadArena, haMode, type HaBotLevel, type HaFrameMsg } from '@nocap/games/heroarena';
 import { currentRtt, leaveRoom, sendRoomQuiet, subscribeRoom } from '@/lib/rooms';
 
 /**
@@ -64,10 +64,11 @@ export class LocalGame {
         return () => this.cbs.delete(cb);
       },
       send: (row) => {
-        const [seq, mx, mz, yaw, jump, atk, ab] = row;
+        const [seq, mx, mz, yaw, jump, atk, ab, kit] = row;
         if (!this.net || typeof seq !== 'number') return;
         this.net.pushInput(LOCAL_ME, {
-          seq, mx: mx ?? 0, mz: mz ?? 0, yaw: yaw ?? 0, jump: jump === 1, atk: atk === 1, ab: ab === 1 || ab === 2 || ab === 3 ? ab : 0,
+          seq, mx: mx ?? 0, mz: mz ?? 0, yaw: yaw ?? 0, jump: jump === 1, atk: atk === 1, ab: ab === 1 || ab === 2 || ab === 3 || ab === 4 ? ab : 0,
+          kit: typeof kit === 'number' && kit >= 0 ? kit : undefined,
         });
       },
       rtt: () => 0,
@@ -78,18 +79,16 @@ export class LocalGame {
     };
     this.ready = haInit().then(() => {
       if (this.disposed) return;
+      const mode = haMode(cfg.mode);
       const world = new HaWorld();
-      haLoadArena(world, true);
+      haLoadArena(world, !mode.map, mode.map || undefined);
       const net = new HaNetSim(world);
-      const at = (i: number) => HA_SPAWNS[i % HA_SPAWNS.length]!;
-      // o jogador nasce num ponto e os bots nos mais distantes dele
-      const sp0 = at(0);
-      net.join(LOCAL_ME, sp0, Math.atan2(-sp0.x, sp0.z), cfg.kit);
-      cfg.bots.forEach((kit, i) => {
-        const sp = at(i + 1);
-        net.addBot(i + 2, sp, Math.atan2(-sp.x, sp.z), kit, cfg.level);
-      });
-      net.setMode(haMode(cfg.mode));
+      net.setMode(mode);
+      // times: o jogador no azul e os bots divididos (1 + 3 bots fecha um 2v2)
+      const count = [0, 0];
+      const teamFor = () => { const t = count[0]! <= count[1]! ? 0 : 1; count[t]!++; return t; };
+      net.enter(LOCAL_ME, cfg.kit, teamFor());
+      cfg.bots.forEach((kit, i) => net.enter(i + 2, kit, teamFor(), cfg.level));
       this.world = world;
       this.net = net;
       this.last = performance.now();

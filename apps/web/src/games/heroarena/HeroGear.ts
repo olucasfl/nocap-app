@@ -25,10 +25,14 @@ interface Palette {
 }
 
 const PALETTE: Record<HeroKind, Palette> = {
-  armadura: { suit: 0x2b303b, plate: 0x56627a, trim: 0xff7d26, glow: 0x66e0ff },
-  tecelao: { suit: 0x0e7c86, plate: 0x14171f, trim: 0xff3d81, glow: 0xff3d81 },
-  bastiao: { suit: 0x2a5d36, plate: 0xdfe3e8, trim: 0xd9a93a, glow: 0xfff0b0 },
-  estrondo: { suit: 0x35286b, plate: 0x4a3a8f, trim: 0xffc83d, glow: 0x7fe8ff },
+  // Armadura: carmesim e dourado, reator ciano
+  armadura: { suit: 0x7d0e1a, plate: 0xd8a526, trim: 0xf2c94c, glow: 0x4fe6ff },
+  // Tecelão: vermelho e azul-marinho, lentes brancas
+  tecelao: { suit: 0xc4122a, plate: 0x0b1a4a, trim: 0xf2f2f2, glow: 0xffffff },
+  // Bastião: azul, branco e vermelho, estrela no peito
+  bastiao: { suit: 0x16377f, plate: 0xe9edf5, trim: 0xd1202f, glow: 0xfff3c4 },
+  // Estrondo: armadura escura, capa vermelha, brilho elétrico azul
+  estrondo: { suit: 0x1c1f2b, plate: 0x8f9bb0, trim: 0xc7202c, glow: 0x6fb8ff },
 };
 export const heroSuitColor = (k: HeroKind): number => PALETTE[k].suit;
 export const heroGlowColor = (k: HeroKind): number => PALETTE[k].glow;
@@ -64,16 +68,17 @@ export function dressHero(model: THREE.Object3D, kind: HeroKind): Gear {
 
   const geo = <T extends THREE.BufferGeometry>(g: T): T => { gear.owned.push(g); return g; };
   const mat = (color: number, o: { metal?: number; rough?: number; emissive?: number; glow?: boolean } = {}) => {
-    const m = new THREE.MeshStandardMaterial({
+    const m = new THREE.MeshPhysicalMaterial({
       color, metalness: o.metal ?? 0.6, roughness: o.rough ?? 0.35,
-      emissive: o.emissive ?? 0, emissiveIntensity: o.emissive ? 1.6 : 0,
+      clearcoat: (o.metal ?? 0.6) > 0.5 ? 1 : 0, clearcoatRoughness: 0.12,
+      emissive: o.emissive ?? 0, emissiveIntensity: o.emissive ? 3 : 0,
     });
     gear.owned.push(m);
     if (o.glow) gear.glow.push(m);
     return m;
   };
-  const plate = mat(P.plate, { metal: 0.75, rough: 0.3 });
-  const trim = mat(P.trim, { metal: 0.85, rough: 0.28 });
+  const plate = mat(P.plate, { metal: 0.92, rough: 0.18 });
+  const trim = mat(P.trim, { metal: 0.92, rough: 0.2 });
   const dark = mat(0x12151b, { metal: 0.4, rough: 0.55 });
   const glow = mat(P.glow, { emissive: P.glow, glow: true, metal: 0.1, rough: 0.2 });
 

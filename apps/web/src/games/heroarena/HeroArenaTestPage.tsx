@@ -117,17 +117,7 @@ export function HeroArenaTestPage() {
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#9fc4e8' }}>
       <canvas ref={cv} style={{ width: '100%', height: '100%', display: 'block' }} />
-      <div
-        style={{
-          position: 'absolute', left: 12, top: 12, padding: '8px 12px', background: '#111', color: '#fff',
-          font: '600 13px/1.4 system-ui, sans-serif', border: '2px solid #fff',
-        }}
-      >
-        <div>TESTE DA ARENA DE HERÓIS</div>
-        <div>W A S D andar · Espaço pular · R reiniciar</div>
-        <div>Clique na tela para capturar o mouse (Esc solta)</div>
-        <div ref={hud} />
-      </div>
+      {new URLSearchParams(location.search).has('debug') && <div ref={hud} style={{ position: 'absolute', left: 8, top: 8, color: '#fff', font: '12px monospace' }} />}
     </div>
   );
 }

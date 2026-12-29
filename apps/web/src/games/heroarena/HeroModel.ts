@@ -32,9 +32,9 @@ const CAST_CLIPS: Record<HeroKind, { cast: string; castDef: string; castMove: st
 
 /** Panos presos às costas: nome do osso e medidas em metros (a posição de cada ponta vem dos ombros). */
 const CLOTH: Partial<Record<HeroKind, { color: number; emissive?: number; rows: number; cols: number; length: number; width: number; stiff: number; drop: number }>> = {
-  tecelao: { color: 0xff3d81, emissive: 0x551028, rows: 5, cols: 3, length: 0.6, width: 0.12, stiff: 0, drop: 0.02 },
-  bastiao: { color: 0xd9a93a, rows: 4, cols: 5, length: 0.65, width: 0.34, stiff: 1, drop: 0.0 },
-  estrondo: { color: 0xe0a82e, emissive: 0x3a2a05, rows: 7, cols: 6, length: 1.0, width: 0.42, stiff: 0, drop: 0.0 },
+  tecelao: { color: 0xc4122a, emissive: 0x330610, rows: 5, cols: 3, length: 0.6, width: 0.12, stiff: 0, drop: 0.02 },
+  bastiao: { color: 0xd1202f, rows: 4, cols: 5, length: 0.65, width: 0.34, stiff: 1, drop: 0.0 },
+  estrondo: { color: 0xc7202c, emissive: 0x2a0508, rows: 7, cols: 6, length: 1.0, width: 0.42, stiff: 0, drop: 0.0 },
 };
 
 export interface HeroAsset { gltf: GLTF; clips: THREE.AnimationClip[] }

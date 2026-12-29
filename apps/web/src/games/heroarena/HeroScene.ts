@@ -68,6 +68,7 @@ export class HeroScene {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -85,13 +86,15 @@ export class HeroScene {
     sun.shadow.normalBias = 0.03;
     const sc = sun.shadow.camera;
     sc.left = sc.bottom = -45; sc.right = sc.top = 45; sc.near = 1; sc.far = 120;
-    this.scene.add(sun, new THREE.HemisphereLight(0x9db8ff, 0x3a3f4a, 0.65));
+    const hemi = new THREE.HemisphereLight(0x9db8ff, 0x3a3f4a, 0.65);
+    this.scene.add(sun, hemi);
     if (mapId) {
       // cada modo tem a sua arena: céu, luz, névoa e materiais vêm do mapa
       this.scenery = new MapScenery(this.scene, mapId, readHeroQuality());
       sun.color.setHex(this.scenery.sunColor);
       sun.intensity = mapId === 'danger' ? 2.4 : 2.2;
       sc.left = sc.bottom = -38; sc.right = sc.top = 38; sc.far = 140;
+      if (mapId !== 'danger') { hemi.intensity = 0.22; hemi.color.setHex(0x5a6cff); hemi.groundColor.setHex(0x120a1c); sun.intensity *= 1.15; }
       this.scene.add(sun.target);
     } else {
       this.scene.add(makeSky(sun.position));
@@ -202,7 +205,7 @@ export class HeroScene {
       const comp = new EffectComposer(this.renderer);
       comp.addPass(new RenderPass(this.scene, this.camera));
       if (c.bloom) {
-        this.bloom = new UnrealBloomPass(new THREE.Vector2(this.size.w, this.size.h), 0.38, 0.55, 1.2);
+        this.bloom = new UnrealBloomPass(new THREE.Vector2(this.size.w, this.size.h), 0.45, 0.55, 1.1);
         comp.addPass(this.bloom);
       }
       comp.addPass(new OutputPass());
@@ -266,7 +269,55 @@ export class HeroScene {
   }
 
   /** Efeito de poder vindo do servidor (raio, anel, relâmpago, fio). `who` é a vaga de quem lançou (dá a cor). */
+  /** Efeitos da spec 094: Ultimates, teia, balanço, arco elétrico, orbs e parry. */
+  private addExtraFx(kind: number, who: number, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): void {
+    const k = this.kindOf(who);
+    const glow = heroGlowColor(k);
+    const mk = (color: number, op = 0.9) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
+    const push = (obj: THREE.Mesh, life: number, grow = 0) => { this.scene.add(obj); this.fx.push({ obj, age: 0, life, grow, base: obj.scale.clone() }); };
+    const up = new THREE.Vector3(0, 1, 0);
+    const line = (p: { x: number; y: number; z: number }, q: { x: number; y: number; z: number }, w: number, color: number, life: number, op = 0.9) => {
+      const len = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) || 0.01;
+      const m = new THREE.Mesh(this.fxGeo.cyl, mk(color, op));
+      m.scale.set(w, len, w);
+      m.position.set((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2);
+      m.quaternion.setFromUnitVectors(up, new THREE.Vector3(q.x - p.x, q.y - p.y, q.z - p.z).normalize());
+      push(m, life);
+    };
+    const ring = (c: { x: number; y: number; z: number }, r: number, color: number, life: number, op = 0.9) => {
+      const m = new THREE.Mesh(this.fxGeo.ring, mk(color, op));
+      m.rotation.x = Math.PI / 2; m.position.set(c.x, c.y + 0.08, c.z); m.scale.setScalar(r * 0.3);
+      push(m, life, r * 0.7);
+    };
+    const ball = (c: { x: number; y: number; z: number }, r: number, color: number, life: number) => {
+      const m = new THREE.Mesh(this.fxGeo.sphere, mk(color, 0.85));
+      m.position.set(c.x, c.y, c.z); m.scale.setScalar(r * 0.4);
+      push(m, life, r * 0.8);
+    };
+    if (kind === HA_FX.web) { line(a, b, 0.03, 0xffffff, 0.7, 0.8); ball(b, 0.5, 0xffffff, 0.5); ring(a, 2.6, glow, 0.5); }
+    else if (kind === HA_FX.unibeam) { line(a, b, 1.5, glow, 0.14, 0.35); line(a, b, 0.7, 0xffffff, 0.14, 0.95); ball(a, 1.2, 0xffffff, 0.14); }
+    else if (kind === HA_FX.bifrost) {
+      line({ x: b.x, y: b.y + 60, z: b.z }, b, 3.2, 0xffe29a, 0.75, 0.55);
+      line({ x: b.x, y: b.y + 60, z: b.z }, b, 1.2, 0xffffff, 0.75, 0.95);
+      ring(b, 5.6, 0xffd36a, 0.7); ring(b, 3.4, 0xffffff, 0.5); ball(b, 3, 0xffe9b0, 0.4);
+    } else if (kind === HA_FX.shock) { ring(a, b.x, 0xffffff, 0.7); ring(a, b.x * 0.65, glow, 0.6); ring(a, b.x * 0.35, 0xffffff, 0.5); }
+    else if (kind === HA_FX.swing) { line(a, b, 0.045, 0xffffff, 0.7, 0.85); ball(b, 0.35, 0xffffff, 0.6); }
+    else if (kind === HA_FX.arc) {
+      // relâmpago em zigue-zague entre os dois pontos
+      let prev = a;
+      const n = 5;
+      for (let i = 1; i <= n; i++) {
+        const t = i / n, j = i === n ? 0 : 0.5;
+        const p = { x: a.x + (b.x - a.x) * t + (Math.random() - 0.5) * j, y: a.y + (b.y - a.y) * t + (Math.random() - 0.5) * j, z: a.z + (b.z - a.z) * t + (Math.random() - 0.5) * j };
+        line(prev, p, 0.07, 0xd8c8ff, 0.22);
+        prev = p;
+      }
+    } else if (kind === HA_FX.orb) { const c = b.x === 0 ? 0x4dff7a : 0xffc84a; ring(a, 3.2, c, 0.6); ball({ x: a.x, y: a.y + 0.8, z: a.z }, 1.4, c, 0.4); }
+    else if (kind === HA_FX.parry) { ball(a, 1.1, 0xffffff, 0.3); ring({ x: a.x, y: a.y - 1, z: a.z }, 2, 0xffffff, 0.35); }
+  }
+
   addFx(kind: number, who: number, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): void {
+    if (kind >= 6) { this.addExtraFx(kind, who, a, b); return; }
     const k = this.kindOf(who);
     const color = kind === HA_FX.pull ? heroTrimColor(k) : heroGlowColor(k);
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
