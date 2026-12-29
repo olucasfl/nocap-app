@@ -4,7 +4,9 @@ import { CODE_RE, createRoom, joinErrorMessage, joinRoom, leaveRoom, sendRoom, u
 import { HeroOnlinePlay } from './HeroOnlinePlay';
 import { HeroHangar } from './HeroHangar';
 import { ALL_HEROES } from './heroInfo';
-import { HA_BOT_LEVELS, HA_MODES } from '@nocap/games/heroarena';
+import { HeroLogo } from './HeroLogo';
+import { MapBadge } from './MapBadge';
+import { HA_BOT_LEVELS, HA_MODES_SHOWN } from '@nocap/games/heroarena';
 import { ensureHeroFonts } from './fonts';
 import './theme.css';
 
@@ -57,7 +59,7 @@ export function HeroArenaRoomPage() {
       <div className="hx hx-screen">
         <div className="hx-wrap">
           <header>
-            <h1 className="hx-logo">Arena de<span>Heróis</span></h1>
+            <h1 className="hx-logo" style={{ margin: 0 }}><HeroLogo /></h1>
             <p className="hx-tag">Quatro heróis. Poderes diferentes. Uma arena. Chame os amigos.</p>
           </header>
           <div className="hx-row">
@@ -123,7 +125,7 @@ export function HeroArenaRoomPage() {
     <div className="hx hx-screen">
       <div className="hx-wrap">
         <header>
-          <h1 className="hx-logo" style={{ fontSize: 'clamp(26px,5vw,44px)' }}>Arena de Heróis</h1>
+          <h1 className="hx-logo" style={{ margin: 0 }}><HeroLogo compact /></h1>
           <div className="hx-code" style={{ marginTop: 10 }}>
             <span className="hx-tag" style={{ margin: 0 }}>Sala</span>
             <b data-testid="ha-code">{snap.code}</b>
@@ -171,8 +173,9 @@ export function HeroArenaRoomPage() {
             <div className="hx-stack" style={{ marginTop: 14 }}>
               {lobby && (
                 <div className="hx-modes" role="radiogroup" aria-label="Modo de jogo">
-                  {HA_MODES.map((m) => (
-                    <button key={m.id} type="button" role="radio" aria-checked={snap.mode === m.id} disabled={!isHost} className={`hx-opt${snap.mode === m.id ? ' on' : ''}`} onClick={() => sendRoom('configure', { mode: m.id })}>
+                  {HA_MODES_SHOWN.map((m) => (
+                    <button key={m.id} type="button" role="radio" aria-checked={snap.mode === m.id} disabled={!isHost} className={`hx-opt withmap${snap.mode === m.id ? ' on' : ''}`} onClick={() => sendRoom('configure', { mode: m.id })}>
+                      <MapBadge mapId={m.map} label={false} />
                       <b>{m.name}</b>
                       <span>{m.desc}</span>
                     </button>

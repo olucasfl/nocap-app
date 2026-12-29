@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { HA_BOT_LEVELS, HA_KITS, HA_MODES_SHOWN, haMap, type HaBotLevel } from '@nocap/games/heroarena';
 import { HeroOnlinePlay } from './HeroOnlinePlay';
+import { HeroLogo } from './HeroLogo';
+import { MapBadge } from './MapBadge';
 import { HeroHangar } from './HeroHangar';
 import { ALL_HEROES } from './heroInfo';
 import { LocalGame, botName, LOCAL_ME, type LocalConfig } from './heroLink';
@@ -51,13 +53,12 @@ export function HeroTrainingPage() {
   const m = HA_MODES_SHOWN.find((x) => x.id === mode)!;
   const solo = m.kind === 'horde' || m.kind === 'training';
   const botCount = solo ? 0 : Math.max(m.min - 1, Math.min(count, m.max - 1));
-  const mapName = m.map ? haMap(m.map).name : '';
 
   return (
     <div className="hx hx-screen">
       <div className="hx-wrap">
         <header>
-          <h1 className="hx-logo" style={{ fontSize: 'clamp(26px,5vw,44px)' }}>Treino com bots</h1>
+          <h1 className="hx-logo" style={{ margin: 0 }}><HeroLogo compact /></h1>
           <p className="hx-tag">Escolha seu herói, o modo e os adversários. Sem internet e sem pressa: o menu pausa o jogo.</p>
         </header>
         <div className="hx-row">
@@ -65,7 +66,8 @@ export function HeroTrainingPage() {
             <h2>Modo</h2>
             <div className="hx-opts" role="radiogroup" aria-label="Modo">
               {HA_MODES_SHOWN.map((x) => (
-                <button key={x.id} type="button" role="radio" aria-checked={mode === x.id} className={`hx-opt${mode === x.id ? ' on' : ''}`} onClick={() => setMode(x.id)}>
+                <button key={x.id} type="button" role="radio" aria-checked={mode === x.id} className={`hx-opt withmap${mode === x.id ? ' on' : ''}`} onClick={() => setMode(x.id)}>
+                  <MapBadge mapId={x.map} label={false} />
                   <b>{x.name}</b>
                   <span>{x.desc}</span>
                   {x.map && <small className="hx-mapname">Mapa: {haMap(x.map).name}</small>}
@@ -77,7 +79,7 @@ export function HeroTrainingPage() {
               <input className="hx-range" type="range" min={Math.max(1, m.min - 1)} max={m.max - 1} value={botCount} onChange={(e) => setCount(Number(e.target.value))} aria-label="Quantidade de bots" />
             </>}
             {solo && <p className="hx-tag" style={{ marginTop: 14 }}>{m.kind === 'horde' ? 'A horda vem em ondas: você enfrenta os inimigos do mapa.' : 'Sala livre: bonecos de treino, recarga infinita e troca de herói com 1 a 4.'}</p>}
-            {mapName && <p className="hx-mapbadge">{mapName}</p>}
+            {m.map && <div className="hx-mapbadge big"><MapBadge mapId={m.map} /></div>}
             <h2 style={{ marginTop: 14 }}>Dificuldade</h2>
             <div className="hx-seg" role="radiogroup" aria-label="Dificuldade">
               {HA_BOT_LEVELS.map((n, i) => (

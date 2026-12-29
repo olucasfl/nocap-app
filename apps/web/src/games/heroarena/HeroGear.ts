@@ -189,21 +189,22 @@ export function dressHero(model: THREE.Object3D, kind: HeroKind): Gear {
       along(`calf_${s}`, capsule(0.07, 0.2, plate), `calf_${s}`, `foot_${s}`, 0.5);
       put(`calf_${s}`, sphere(0.08, trim, 1, 0.8, 1), rel(`calf_${s}`, 0, 0.12, 0.07));
     });
-    // escudo no antebraço esquerdo: disco com aro e centro que brilha
-    const hex = (r: number, h: number, m: THREE.Material) => new THREE.Mesh(geo(new THREE.CylinderGeometry(r, r, h, 6)), m);
-    const disc = hex(0.23, 0.025, plate);
-    const rim = hex(0.255, 0.02, trim);
-    const core = hex(0.07, 0.035, glow);
-    rim.rotation.x = Math.PI / 2;
-    rim.position.z = -0.012;
-    // normal para a FRENTE (eixo z): com o braço pendurado o escudo continua virado para quem olha (o braço gira sobre o eixo z)
-    disc.rotation.x = Math.PI / 2;
-    core.rotation.x = Math.PI / 2;
-    core.position.z = 0.015;
-    const grp = new THREE.Mesh(geo(new THREE.BufferGeometry()), plate);
-    grp.add(disc, rim, core);
-    const mid = at('lowerarm_l').lerp(at('hand_l'), 0.45);
-    put('lowerarm_l', grp, mid.add(fwd.clone().multiplyScalar(0.1)));
+    // escudo redondo de vibranium nas costas: anéis concêntricos (vermelho, branco, vermelho) e miolo azul com estrela
+    const round = (r: number, h: number, m: THREE.Material) => { const c = new THREE.Mesh(geo(new THREE.CylinderGeometry(r, r, h, 56)), m); c.rotation.x = Math.PI / 2; return c; };
+    const red = mat(0xc4202d, { metal: 0.95, rough: 0.14 });
+    const white = mat(0xf2f4f8, { metal: 0.95, rough: 0.12 });
+    const blue = mat(0x1b3f93, { metal: 0.95, rough: 0.14 });
+    const shield = new THREE.Mesh(geo(new THREE.BufferGeometry()), plate);
+    const layers: Array<[number, THREE.Material]> = [[0.31, red], [0.25, white], [0.19, red], [0.13, blue]];
+    layers.forEach(([r, m], i) => { const d = round(r, 0.02, m); d.position.z = -0.012 * i; shield.add(d); });
+    // estrela de 5 pontas no miolo
+    const star = new THREE.Shape();
+    for (let i = 0; i < 10; i++) { const rr = i % 2 ? 0.045 : 0.1, a = (i / 10) * Math.PI * 2 + Math.PI / 2; (i ? star.lineTo : star.moveTo).call(star, Math.cos(a) * rr, Math.sin(a) * rr); }
+    const starMesh = new THREE.Mesh(geo(new THREE.ShapeGeometry(star)), white);
+    starMesh.rotation.y = Math.PI; starMesh.position.z = -0.012 * 4 - 0.002;
+    shield.add(starMesh);
+    // as faces apontam para trás (-z do personagem), onde a câmera de terceira pessoa olha
+    put('spine_03', shield, rel('spine_03', 0, 0.0, -0.21));
   }
 
   if (kind === 'estrondo') {

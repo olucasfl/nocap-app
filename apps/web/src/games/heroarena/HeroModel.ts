@@ -34,7 +34,7 @@ const CAST_CLIPS: Record<HeroKind, { cast: string; castDef: string; castMove: st
 const CLOTH: Partial<Record<HeroKind, { color: number; emissive?: number; rows: number; cols: number; length: number; width: number; stiff: number; drop: number }>> = {
   tecelao: { color: 0xc4122a, emissive: 0x330610, rows: 5, cols: 3, length: 0.6, width: 0.12, stiff: 0, drop: 0.02 },
   bastiao: { color: 0xd1202f, rows: 4, cols: 5, length: 0.65, width: 0.34, stiff: 1, drop: 0.0 },
-  estrondo: { color: 0xc7202c, emissive: 0x2a0508, rows: 7, cols: 6, length: 1.0, width: 0.42, stiff: 0, drop: 0.0 },
+  estrondo: { color: 0xc7202c, emissive: 0x2a0508, rows: 8, cols: 7, length: 0.8, width: 0.46, stiff: 0.15, drop: -0.05 },
 };
 
 export interface HeroAsset { gltf: GLTF; clips: THREE.AnimationClip[] }
@@ -152,7 +152,7 @@ export class HeroModel {
       const anchors: THREE.Vector3[] = [];
       for (let c = 0; c < cs.cols; c++) {
         const t = (c / (cs.cols - 1) - 0.5) * cs.width;
-        const w = mid.clone().addScaledVector(side, t).addScaledVector(back, 0.1).add(new THREE.Vector3(0, -cs.drop, 0));
+        const w = mid.clone().addScaledVector(side, t).addScaledVector(back, 0.15).add(new THREE.Vector3(0, -cs.drop, 0));
         anchors.push(bone.worldToLocal(w));
       }
       const spec: ClothSpec = { bone: 'spine_03', anchors, rows: cs.rows, length: cs.length, color: cs.color, emissive: cs.emissive, stiff: cs.stiff };

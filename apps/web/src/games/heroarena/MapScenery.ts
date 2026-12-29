@@ -80,18 +80,19 @@ const stoneRunic = () => pbr(512, 1.6, (c, h, r, s) => {
   }
   grain(c, s, 1500, 0.04);
 });
-const concreteWet = () => pbr(512, 1.2, (c, h, r, s) => {
-  c.fillStyle = '#2f3540'; c.fillRect(0, 0, s, s); h.fillStyle = '#7a7a7a'; h.fillRect(0, 0, s, s); r.fillStyle = '#9a9a9a'; r.fillRect(0, 0, s, s);
-  grain(c, s, 2500, 0.05);
-  // poças: rugosidade baixa (reflexo forte) e relevo liso
-  for (let i = 0; i < 9; i++) {
-    const x = rnd() * s, y = rnd() * s, rad = 30 + rnd() * 70;
-    for (const [g, col] of [[r, '#0d0d0d'], [h, '#6a6a6a']] as const) {
-      const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-    }
+const concreteWet = () => pbr(512, 1.4, (c, h, r, s) => {
+  c.fillStyle = '#2c313b'; c.fillRect(0, 0, s, s); h.fillStyle = '#808080'; h.fillRect(0, 0, s, s); r.fillStyle = '#6e6e6e'; r.fillRect(0, 0, s, s);
+  // grão fino de concreto: milhares de pontos de 1 px no relevo e na cor, sem manchas grandes
+  for (let i = 0; i < 26000; i++) {
+    const v = Math.floor(rnd() * 255);
+    h.fillStyle = `rgba(${v},${v},${v},${0.18 + rnd() * 0.2})`; h.fillRect(rnd() * s, rnd() * s, 1, 1);
+    const w = rnd() > 0.5 ? 255 : 0;
+    c.fillStyle = `rgba(${w},${w},${w},${rnd() * 0.07})`; c.fillRect(rnd() * s, rnd() * s, 1, 1);
+    r.fillStyle = `rgba(${v},${v},${v},${0.1 + rnd() * 0.1})`; r.fillRect(rnd() * s, rnd() * s, 1, 1);
   }
-  c.strokeStyle = 'rgba(0,0,0,0.7)'; c.lineWidth = 3; h.strokeStyle = '#303030'; h.lineWidth = 4;
-  for (const g of [c, h]) { g.beginPath(); g.moveTo(0, s / 2); g.lineTo(s, s / 2); g.moveTo(s / 2, 0); g.lineTo(s / 2, s); g.stroke(); }
+  // juntas de dilatação
+  c.strokeStyle = 'rgba(0,0,0,0.75)'; c.lineWidth = 2; h.strokeStyle = '#2a2a2a'; h.lineWidth = 3;
+  for (const g of [c, h]) { g.beginPath(); g.moveTo(0, 1); g.lineTo(s, 1); g.moveTo(1, 0); g.lineTo(1, s); g.stroke(); }
 });
 const titanium = () => pbr(512, 2.5, (c, h, r, s) => {
   c.fillStyle = '#8a929c'; c.fillRect(0, 0, s, s); h.fillStyle = '#808080'; h.fillRect(0, 0, s, s); r.fillStyle = '#4a4a4a'; r.fillRect(0, 0, s, s);
@@ -108,14 +109,16 @@ const titanium = () => pbr(512, 2.5, (c, h, r, s) => {
     c.fillStyle = '#c0c6cf'; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); h.fillStyle = '#e0e0e0'; h.beginPath(); h.arc(x, y, 7, 0, 7); h.fill();
   }
 });
-const asphalt = () => pbr(512, 1.3, (c, h, r, s) => {
-  c.fillStyle = '#1b1c22'; c.fillRect(0, 0, s, s); h.fillStyle = '#707070'; h.fillRect(0, 0, s, s); r.fillStyle = '#7a7a7a'; r.fillRect(0, 0, s, s);
-  grain(c, s, 5000, 0.07);
-  for (let i = 0; i < 6; i++) {
-    const x = rnd() * s, y = rnd() * s, rad = 40 + rnd() * 80;
-    const gr = r.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, '#101010'); gr.addColorStop(1, 'rgba(0,0,0,0)'); r.fillStyle = gr; r.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+const asphalt = () => pbr(512, 1.4, (c, h, r, s) => {
+  c.fillStyle = '#1b1c22'; c.fillRect(0, 0, s, s); h.fillStyle = '#808080'; h.fillRect(0, 0, s, s); r.fillStyle = '#6a6a6a'; r.fillRect(0, 0, s, s);
+  // agregado fino do asfalto
+  for (let i = 0; i < 34000; i++) {
+    const v = Math.floor(rnd() * 255), x = rnd() * s, y = rnd() * s;
+    h.fillStyle = `rgba(${v},${v},${v},${0.2 + rnd() * 0.25})`; h.fillRect(x, y, 1 + (rnd() > 0.85 ? 1 : 0), 1);
+    const w = rnd() > 0.5 ? 255 : 0;
+    c.fillStyle = `rgba(${w},${w},${w},${rnd() * 0.09})`; c.fillRect(x, y, 1, 1);
+    r.fillStyle = `rgba(${v},${v},${v},${0.12 + rnd() * 0.12})`; r.fillRect(x, y, 1, 1);
   }
-  c.fillStyle = 'rgba(230,200,70,0.8)'; for (let i = 0; i < 4; i++) c.fillRect(s / 2 - 5, i * 128 + 20, 10, 70);
 });
 const steelRivets = () => pbr(512, 2, (c, h, r, s) => {
   c.fillStyle = '#58463a'; c.fillRect(0, 0, s, s); h.fillStyle = '#808080'; h.fillRect(0, 0, s, s); r.fillStyle = '#6a6a6a'; r.fillRect(0, 0, s, s);
@@ -217,26 +220,28 @@ function materialsFor(id: HaMap['id'], theme: HaMap['theme']): { table: MatTable
   if (id === 'torre') {
     const cw = concreteWet(), ti = titanium();
     const wet = standardFrom(cw, { roughness: 1, metalness: 0.05 });
+    wet.normalScale.set(0.4, 0.4);
     const plate = standardFrom(ti, { color: 0xd0d6de, metalness: 0.9, roughness: 1, clearcoat: 0.3 });
     const pad = new THREE.MeshStandardMaterial({ color: 0x111418, emissive: theme.accent, emissiveIntensity: 2.2, roughness: 0.4, metalness: 0.6 });
-    return { table: { default: plate, floor: wet, deck: plate, pad, crane: plate, rail: plate, pillar: plate, step: wet }, tile: { floor: 8, deck: 4 } };
+    return { table: { default: plate, floor: wet, deck: plate, pad, crane: plate, rail: plate, pillar: plate, step: wet }, tile: { floor: 3.5, deck: 3 } };
   }
   if (id === 'cruzamento') {
     const as = asphalt(), st = steelRivets(), wi = windowsEmissive(), gl = glass();
     const asph = standardFrom(as, { roughness: 1, metalness: 0.05 });
-    const brick = new THREE.MeshStandardMaterial({ map: st.map, normalMap: st.normalMap, emissiveMap: wi, emissive: 0xffffff, emissiveIntensity: 1.6, color: 0x4a4a5c, roughness: 0.8, metalness: 0.2 });
+    asph.normalScale.set(0.4, 0.4);
+    const brick = new THREE.MeshPhysicalMaterial({ color: 0x080b16, emissiveMap: wi, emissive: 0xffffff, emissiveIntensity: 1.4, roughness: 0.1, metalness: 0.9, clearcoat: 1, clearcoatRoughness: 0.05 });
     const car = new THREE.MeshPhysicalMaterial({ color: 0x1e2430, metalness: 0.85, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.05 });
     const glassM = standardFrom(gl, { color: 0x9ed8ff, metalness: 0.1, roughness: 0.05, clearcoat: 1, transmission: 0, transparent: true, opacity: 0.55 });
     const steel = standardFrom(st, { roughness: 0.6, metalness: 0.8 });
     const pad = new THREE.MeshStandardMaterial({ color: 0x120a1c, emissive: 0xff3fa8, emissiveIntensity: 2.2 });
-    return { table: { default: steel, floor: asph, building: brick, roof: steel, car, pillar: steel, crane: steel, pad, deck: steel, step: asph, wall: glassM }, tile: { floor: 7, building: 4 } };
+    return { table: { default: steel, floor: asph, building: brick, roof: steel, car, pillar: steel, crane: steel, pad, deck: steel, step: asph, wall: glassM }, tile: { floor: 3.5, building: 9 } };
   }
   if (id === 'reator') {
     const st = steelRivets();
     const steel = standardFrom(st, { roughness: 0.75, metalness: 0.65 });
     const grating = new THREE.MeshStandardMaterial({ color: 0x3a3a40, metalness: 0.9, roughness: 0.4, alphaMap: grate, alphaTest: 0.5, side: THREE.DoubleSide });
     const core = new THREE.MeshPhysicalMaterial({ color: 0x2a2a30, metalness: 1, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, emissive: 0x401400, emissiveIntensity: 0.6 });
-    return { table: { default: steel, floor: steel, deck: steel, wall: steel, core, rune: grating, pillar: steel, crane: steel, step: steel }, tile: { floor: 6, wall: 5 } };
+    return { table: { default: steel, floor: steel, deck: steel, wall: steel, core, rune: grating, pillar: steel, crane: steel, step: steel }, tile: { floor: 4, wall: 5 } };
   }
   const lf = labFloor(), ti = titanium();
   const floor = standardFrom(lf, { roughness: 1, metalness: 0.3, clearcoat: 0.6 });
@@ -369,6 +374,8 @@ export class MapScenery {
   private cones: THREE.Mesh[] = [];
   private zone: THREE.Mesh | null = null;
   private core: THREE.Group | null = null;
+  private cars = 0;
+  private readonly addedGeos: THREE.Object3D[] = [];
   private waveK = 0;
   private holoColor = new THREE.Color(0xffffff);
   private heat: THREE.Points | null = null;
@@ -389,6 +396,8 @@ export class MapScenery {
 
     // caixas de colisão desenhadas com o material da etiqueta
     m.boxes.forEach((b, i) => {
+      if (b.tag === 'car') { this.addCar(b); return; }
+      if (b.tag === 'core') { this.addCorePedestal(b); return; }
       const geo = new THREE.BoxGeometry(b.h.x * 2, b.h.y * 2, b.h.z * 2);
       worldUV(geo, new THREE.Vector3(b.c.x, b.c.y, b.c.z), tile[b.tag] ?? 3);
       geo.setAttribute('uv1', geo.attributes.uv!.clone());
@@ -404,6 +413,57 @@ export class MapScenery {
 
     this.dress(m);
     scene.add(this.group);
+  }
+
+  /** Carro composto no lugar da caixa de colisão: chassi, cabine com vidro, rodas, faróis e lanternas emissivos. */
+  private addCar(b: HaMap['boxes'][number]): void {
+    const long = b.h.x > b.h.z; // eixo comprido do carro
+    const L = Math.max(b.h.x, b.h.z) * 2, W = Math.min(b.h.x, b.h.z) * 2;
+    const hues = [0x8a0f1c, 0x143a7a, 0x1d6b4a, 0x202531, 0xb87a14, 0x6b2a8a];
+    const body = new THREE.MeshPhysicalMaterial({ color: hues[this.cars++ % hues.length]!, metalness: 0.85, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 });
+    const glassM = new THREE.MeshPhysicalMaterial({ color: 0x0c1824, metalness: 0.95, roughness: 0.04, clearcoat: 1, envMapIntensity: 2 });
+    const tire = new THREE.MeshStandardMaterial({ color: 0x0b0b0e, roughness: 0.9 });
+    const rimM = new THREE.MeshStandardMaterial({ color: 0xc8ccd4, metalness: 1, roughness: 0.25 });
+    const head = new THREE.MeshBasicMaterial({ color: 0xfff1c4, toneMapped: false });
+    const tail = new THREE.MeshBasicMaterial({ color: 0xff2a2a, toneMapped: false });
+    this.disposables.push(body, glassM, tire, rimM, head, tail);
+    const car = new THREE.Group();
+    const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, cast = true) => {
+      const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.castShadow = cast; car.add(mesh); return mesh;
+    };
+    // carro modelado ao longo de +Z (comprimento L, largura W), 1,8 m de altura total (cabe na caixa de colisão)
+    add(new THREE.BoxGeometry(W, 0.55, L), body, 0, 0.62, 0);
+    add(new THREE.BoxGeometry(W * 0.9, 0.2, L * 0.34), body, 0, 0.99, L * 0.3); // capô
+    const cab = add(new THREE.BoxGeometry(W * 0.86, 0.5, L * 0.42), glassM, 0, 1.2, -L * 0.08);
+    cab.scale.set(1, 1, 1);
+    add(new THREE.BoxGeometry(W * 0.8, 0.06, L * 0.34), body, 0, 1.47, -L * 0.08); // teto
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const t = add(new THREE.CylinderGeometry(0.36, 0.36, 0.28, 20), tire, sx * (W / 2 - 0.05), 0.36, sz * L * 0.32);
+      t.rotation.z = Math.PI / 2;
+      const r = add(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 14), rimM, sx * (W / 2 - 0.04), 0.36, sz * L * 0.32, false);
+      r.rotation.z = Math.PI / 2;
+    }
+    for (const sx of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.3, 0.14, 0.06), head, sx * W * 0.32, 0.72, L / 2 + 0.01, false);
+      add(new THREE.BoxGeometry(0.3, 0.12, 0.06), tail, sx * W * 0.32, 0.74, -L / 2 - 0.01, false);
+    }
+    car.position.set(b.c.x, b.c.y - b.h.y, b.c.z);
+    car.rotation.y = long ? Math.PI / 2 : 0;
+    this.group.add(car);
+    this.addedGeos.push(car);
+  }
+
+  /** Núcleo do reator: a caixa de colisão não é desenhada; vira um pedestal baixo com campo de contenção translúcido, para os anéis e a esfera aparecerem. */
+  private addCorePedestal(b: HaMap['boxes'][number]): void {
+    const metal = new THREE.MeshPhysicalMaterial({ color: 0x2a2a30, metalness: 1, roughness: 0.15, clearcoat: 1, emissive: 0x401400, emissiveIntensity: 0.6 });
+    const field = new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+    this.disposables.push(metal, field);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(b.h.x * 0.95, b.h.x * 1.05, 1.4, 32), metal);
+    base.position.set(b.c.x, 0.7, b.c.z); base.castShadow = base.receiveShadow = true;
+    const fld = new THREE.Mesh(new THREE.CylinderGeometry(b.h.x * 0.9, b.h.x * 0.9, b.h.y * 1.6, 32, 1, true), field);
+    fld.position.set(b.c.x, 1.4 + b.h.y * 0.8, b.c.z);
+    this.group.add(base, fld);
+    this.addedGeos.push(base, fld);
   }
 
   // ---- decoração por mapa ----
@@ -468,10 +528,17 @@ export class MapScenery {
       ];
       signs.forEach(([x, y, z, txt, col], i) => {
         const mat = new THREE.MeshBasicMaterial({ map: neonSign(txt, col), toneMapped: false });
-        const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), mat);
-        sign.position.set(x, y, z);
+        const map = mat.map!; map.repeat.set(1, 0.5); map.offset.set(0, 0.25);
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 5), mat);
+        const dir = x < 0 ? 1 : -1;
+        sign.position.set(x + dir * 0.25, y, z);
         sign.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
-        this.group.add(sign);
+        // moldura de metal escuro e dois tubos de luz no topo e na base
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.4, 5.6, 10.6), new THREE.MeshStandardMaterial({ color: 0x14161c, metalness: 0.9, roughness: 0.35 }));
+        frame.position.set(x + dir * 0.0, y, z);
+        const tubeM = new THREE.MeshBasicMaterial({ color: new THREE.Color(col), toneMapped: false });
+        const tube = (dy: number) => { const t = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 10.2), tubeM); t.position.set(x + dir * 0.3, y + dy, z); return t; };
+        this.group.add(frame, sign, tube(2.8), tube(-2.8));
         const l = new THREE.PointLight(new THREE.Color(col), 18, 28, 2);
         l.position.set(x + (x < 0 ? 2 : -2), y, z);
         if (i % 2 === 0 || this.quality === 'alta') this.group.add(l);

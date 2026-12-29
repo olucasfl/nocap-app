@@ -14,6 +14,11 @@ export class HangarStage {
   private readonly spot: THREE.SpotLight;
   private readonly rim: THREE.PointLight;
   private readonly ring: THREE.Mesh;
+  private readonly dust: THREE.Points;
+  private readonly dustMat: THREE.ShaderMaterial;
+  private readonly tele: THREE.Mesh;
+  private teleT = 1;
+  private clock = 0;
   private asset: HeroAsset | null = null;
   private hero: HeroModel | null = null;
   private kind: HeroKind = 'armadura';
@@ -53,6 +58,43 @@ export class HangarStage {
     );
     this.ring.rotation.x = Math.PI / 2;
     this.scene.add(base, this.ring);
+
+    // piso espelhado: o mesmo herói virado para baixo, escurecido (reflexo barato e estável)
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(1.05, 48), new THREE.MeshStandardMaterial({ color: 0x0a1020, metalness: 0.9, roughness: 0.22, transparent: true, opacity: 0.92 }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = 0.001; floor.receiveShadow = true;
+    this.scene.add(floor);
+
+    // partículas na GPU: brasas que sobem em espiral; a posição inteira sai do vertex shader (só o tempo muda)
+    const N = 360;
+    const seed = new Float32Array(N * 3), pos = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) { seed[i * 3] = Math.random(); seed[i * 3 + 1] = Math.random(); seed[i * 3 + 2] = Math.random(); }
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    dg.setAttribute('seed', new THREE.BufferAttribute(seed, 3));
+    this.dustMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { t: { value: 0 }, c: { value: new THREE.Color(0x2fc4ff) }, burst: { value: 0 }, px: { value: Math.min(devicePixelRatio, 2) } },
+      vertexShader: `attribute vec3 seed; uniform float t; uniform float burst; uniform float px; varying float a;
+        void main(){
+          float life = fract(seed.x + t * (0.06 + seed.y * 0.08));
+          float ang = seed.z * 6.2831 + t * (0.4 + seed.y);
+          float r = 0.35 + seed.y * 0.85 + burst * (1.0 - burst) * 3.0 * seed.x;
+          vec3 p = vec3(cos(ang) * r, life * 2.8 + burst * seed.x * 1.4, sin(ang) * r);
+          a = (1.0 - life) * smoothstep(0.0, 0.12, life) * (0.35 + burst);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = (2.2 + seed.x * 3.0 + burst * 4.0) * px * (3.2 / -mv.z);
+        }`,
+      fragmentShader: `uniform vec3 c; varying float a;
+        void main(){ float d = length(gl_PointCoord - 0.5); float m = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(c * 1.6, m * a); }`,
+    });
+    this.dust = new THREE.Points(dg, this.dustMat);
+    this.dust.frustumCulled = false;
+    this.scene.add(this.dust);
+    // anel de teletransporte: sobe da base e some (só escala e opacidade)
+    this.tele = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 2.4, 40, 1, true), new THREE.MeshBasicMaterial({ color: 0x2fc4ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    this.tele.position.y = 1.2;
+    this.scene.add(this.tele);
 
     this.camera.position.set(0, 1.25, 5.2);
     this.camera.lookAt(0, 0.95, 0);
@@ -99,6 +141,9 @@ export class HangarStage {
     const c = new THREE.Color(heroGlowColor(kind));
     (this.ring.material as THREE.MeshBasicMaterial).color.copy(c);
     this.rim.color.copy(c);
+    this.dustMat.uniforms.c!.value.copy(c);
+    (this.tele.material as THREE.MeshBasicMaterial).color.copy(c);
+    this.teleT = 0;
     if (this.asset) this.build();
   }
 
@@ -137,6 +182,18 @@ export class HangarStage {
       this.hero.root.rotation.y = this.yaw;
       this.hero.update(dt, { speed: 0, vy: 0, grounded: true, act: HA_ACT.none, hp: 1 });
     }
+    this.clock += dt;
+    this.dustMat.uniforms.t!.value = this.clock;
+    // teletransporte: o cilindro de energia sobe e esvazia em 0,6 s, e as brasas explodem para fora junto
+    this.teleT = Math.min(1, this.teleT + dt / 0.6);
+    const te = this.teleT;
+    this.dustMat.uniforms.burst!.value = te < 1 ? Math.sin(te * Math.PI) : 0;
+    (this.tele.material as THREE.MeshBasicMaterial).opacity = te < 1 ? 0.65 * (1 - te) : 0;
+    this.tele.scale.set(1 + te * 0.5, 1, 1 + te * 0.5);
+    // câmera orbital suave em volta do herói, com respiração leve
+    const orbit = Math.sin(this.clock * 0.25) * 0.35;
+    this.camera.position.set(Math.sin(orbit) * 5.2, 1.25 + Math.sin(this.clock * 0.6) * 0.04, Math.cos(orbit) * 5.2);
+    this.camera.lookAt(0, 0.95, 0);
     this.renderer.render(this.scene, this.camera);
   }
 

@@ -71,6 +71,8 @@ export function HeroHangar({ kit, onPick, takenBy }: Props) {
             </li>
           ))}
         </ul>
+        <div className="hx-kitnote"><b>Passiva</b>{k.passive}</div>
+        <div className="hx-kitnote ult"><b>Ultimate [R] · {k.ult.name}</b>{k.ult.desc}</div>
         {(takenBy.get(kit)?.length ?? 0) > 0 && (
           <div className="hx-picked">{takenBy.get(kit)!.map((n) => <span key={n}>{n}</span>)}</div>
         )}

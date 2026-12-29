@@ -512,3 +512,25 @@
 .hx-mode.train .dps em { font-style: normal; font-size: 11px; color: #8aa0c8; }
 @media (max-width: 760px) { .hx-mode { min-width: 0; max-width: 62vw; padding: 5px 10px 6px; } .hx-mode .time { font-size: 22px; } .hx-mode.hill .bars { width: 120px; } .hx-mode.train .dps { grid-template-columns: repeat(2, auto); } }
 @media (prefers-reduced-motion: reduce) { .hx-ult.ready { animation: none; } .hx-cross, .hx-shield i, .hx-ult .fg { transition: none; } }
+
+/* spec 094: logo, miniaturas de mapa, passiva e Ultimate no hangar */
+.hx-logosvg { width: min(560px, 92vw); height: auto; display: block; }
+.hx-logosvg.compact { width: min(380px, 80vw); }
+.hx-lg-a { font: 400 56px/1 var(--hx-title, 'Saira Stencil One', sans-serif); letter-spacing: 0.04em; }
+.hx-lg-b { font: 400 74px/1 var(--hx-title, 'Saira Stencil One', sans-serif); letter-spacing: 0.05em; }
+.hx-shine { animation: hx-shine 4.2s ease-in-out infinite; will-change: transform; }
+@keyframes hx-shine { 0% { transform: translateX(0) skewX(-20deg); } 55%, 100% { transform: translateX(760px) skewX(-20deg); } }
+.hx-mapbadge { margin: 0; position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--hx-line); background: #05060d; }
+.hx-mapbadge svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.hx-mapbadge figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; background: linear-gradient(transparent, rgba(5, 8, 16, .92)); font: 700 12px/1.1 var(--hx-body); letter-spacing: .14em; text-transform: uppercase; color: var(--hx-gold); }
+.hx-opt.withmap { grid-template-columns: 112px 1fr; align-items: center; column-gap: 12px; }
+.hx-opt.withmap .hx-mapbadge { grid-row: 1 / span 2; width: 112px; }
+.hx-opt .meta { display: flex; gap: 8px; flex-wrap: wrap; font: 700 11px/1 var(--hx-body); letter-spacing: .12em; text-transform: uppercase; color: var(--hx-cyan, #2fc4ff); }
+.hx-mapbadge.big { max-width: 320px; margin: 10px 0; }
+.hx-kitnote { margin: 8px 0 0; padding: 8px 10px; background: rgba(13, 20, 36, .7); border-left: 3px solid var(--c); font: 600 14px/1.35 var(--hx-body); color: #dbe6ff; }
+.hx-kitnote b { color: var(--c); letter-spacing: .1em; text-transform: uppercase; font-size: 12px; display: block; }
+.hx-kitnote.ult { border-left-color: var(--hx-gold); }
+.hx-kitnote.ult b { color: var(--hx-gold); }
+@media (prefers-reduced-motion: reduce) { .hx-shine { animation: none; opacity: 0; } }
+.hx-opt.withmap { grid-template-columns: 1fr; }
+.hx-opt.withmap .hx-mapbadge { width: 100%; aspect-ratio: 21 / 7; grid-row: auto; }
