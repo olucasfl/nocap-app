@@ -17,7 +17,7 @@ export interface SkinInfo {
 }
 
 export interface Props {
-  update(dt: number, t: number, i: RigIn, s: { act: number; dead: boolean }): void;
+  update(dt: number, t: number, i: RigIn, s: { act: number; dead: boolean; hide: boolean }): void;
   jets(k: number, ground: number): void;
   glow(k: number): void;
   dispose(): void;
@@ -34,6 +34,7 @@ export interface PropCtx {
   lowerLeg: { L: THREE.Object3D; R: THREE.Object3D };
   upperArm: { L: THREE.Object3D; R: THREE.Object3D };
   lowerArm: { L: THREE.Object3D; R: THREE.Object3D };
+  upperLeg: { L: THREE.Object3D; R: THREE.Object3D };
 }
 
 // ---- regiões do corpo ----------------------------------------------------------------------------------------------
@@ -77,7 +78,6 @@ const tmpV = new THREE.Vector3();
 /** Escala o arquivo para a altura do jogo, pinta por região e grava o espaço do corpo na pose de ligação. */
 export function prepareSkin(root: THREE.Object3D, kind: HeroKind, height: number, width: number): SkinInfo {
   // o robô tem cabeça enorme (alvo fácil demais): encolhe a cabeça antes de medir o corpo
-  if (kind === 'armadura') root.getObjectByName('Head')?.scale.setScalar(0.62);
   root.updateMatrixWorld(true);
   let box = new THREE.Box3().setFromObject(root, true);
   const s = height / Math.max(1e-6, box.max.y - box.min.y);
@@ -141,7 +141,7 @@ export function prepareSkin(root: THREE.Object3D, kind: HeroKind, height: number
     for (let i = 0; i < count; i++) {
       const y = bp.getY(i);
       let hex: number;
-      if (kind === 'armadura') hex = (m.userData.parity as number) % 2 === 0 ? 0xd8a526 : 0x9a1020;
+      if (kind === 'armadura') hex = regs[i] === 'hand' ? 0xd8a526 : 0x4a0a10; // malha por baixo das placas
       else {
         const g = regs[i]!;
         const hy = (y - head.min.y) / Math.max(1e-6, head.max.y - head.min.y);
@@ -292,7 +292,7 @@ export function makeSuitMaterial(kind: HeroKind, src: THREE.Material, info: Skin
   m.userData.suit = true;
   const decals = decalsFor(kind, info);
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uWaist = { value: info.body.min.y + (info.body.max.y - info.body.min.y) * 0.52 };
+    sh.uniforms.uWaist = { value: info.torso.min.y + 0.03 };
     sh.uniforms.uAnkle = { value: info.body.min.y + (info.body.max.y - info.body.min.y) * 0.14 };
     decals.forEach((d, i) => { sh.uniforms[`uDt${i}`] = { value: d.tex }; sh.uniforms[`uDr${i}`] = { value: d.rect }; sh.uniforms[`uDs${i}`] = { value: new THREE.Vector2(d.reg, d.side) }; });
     sh.vertexShader = sh.vertexShader
@@ -305,13 +305,13 @@ export function makeSuitMaterial(kind: HeroKind, src: THREE.Material, info: Skin
         if (on > 0. && e.x > 0. && e.x < 1. && e.y > 0. && e.y < 1.) { vec4 d = texture2D(uDt${i}, e); diffuseColor.rgb = mix(diffuseColor.rgb, d.rgb, d.a); } }`).join('\n');
     const split = kind !== 'tecelao' ? '' : `
       { float rg = floor(vReg + .5); vec3 red = vec3(.72, .06, .11), blue = vec3(.09, .2, .6);
-        bool isRed = rg < 5.5 || (rg > 8.5 && vBP.y > uWaist);
-        float bootTop = step(rg, 8.5) * step(7.5, rg) * step(vBP.y, uWaist * .0 + uAnkle);
+        bool isRed = rg < 5.5 || vBP.y > uWaist;
+        float bootTop = step(7.5, rg) * step(rg, 8.5) * step(vBP.y, uAnkle);
         diffuseColor.rgb = pow((isRed || bootTop > .5) ? red : blue, vec3(2.2)); }`;
     const pattern = robot ? '' : `
       float line = 0.;
       { vec3 nn = abs(fn); vec2 uv2 = nn.z > nn.x && nn.z > nn.y ? vBP.xy : (nn.x > nn.y ? vBP.zy : vBP.xz);
-        float f = ${kind === 'tecelao' ? '13.0' : '12.0'}; float a = (uv2.x + uv2.y) * f, b = (uv2.x - uv2.y) * f;
+        float f = ${kind === 'tecelao' ? '26.0' : '22.0'}; float a = (uv2.x + uv2.y) * f, b = (uv2.x - uv2.y) * f;
         float l1 = abs(fract(a) - .5), l2 = abs(fract(b) - .5);
         line = smoothstep(${kind === 'tecelao' ? '.40' : '.43'}, .5, max(l1, l2));
         float seam = smoothstep(.47, .5, abs(fract(vBP.y * 5.0) - .5));
@@ -319,6 +319,7 @@ export function makeSuitMaterial(kind: HeroKind, src: THREE.Material, info: Skin
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vBP; varying float vReg; uniform float uWaist; uniform float uAnkle;\n${decalsDecl}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${split}\n vec3 fn = normalize(cross(dFdx(vBP), dFdy(vBP)));\n${pattern}\n${decalsUse}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${robot ? '' : 'normal = normalize(normal - vec3(dFdx(line), dFdy(line), 0.) * 0.22);'}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${robot ? '' : 'roughnessFactor = clamp(roughnessFactor * (0.8 + 0.4 * line), .2, 1.0);'}`);
   };
   m.customProgramCacheKey = () => `suit-${kind}`;
@@ -361,6 +362,7 @@ export function dressProps(kind: HeroKind, model: THREE.Object3D, c: PropCtx): P
   const hh = (b: THREE.Box3) => ({ min: b.min, max: b.max, cx: (b.min.x + b.max.x) / 2, cy: (b.min.y + b.max.y) / 2, cz: (b.min.z + b.max.z) / 2, w: b.max.x - b.min.x, h: b.max.y - b.min.y, d: b.max.z - b.min.z });
   const tor = hh(boxes.torso ?? new THREE.Box3());
   const hd = hh(boxes.head ?? new THREE.Box3());
+  const pel = hh(boxes.pelvis ?? boxes.torso ?? new THREE.Box3());
   const owned = c.owned;
   const track = <T extends Disposable>(x: T): T => { owned.push(x); return x; };
   const root = new THREE.Group();
@@ -386,7 +388,7 @@ export function dressProps(kind: HeroKind, model: THREE.Object3D, c: PropCtx): P
     m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); return m;
   };
   const leather = leatherTex(); owned.push(leather);
-  const leatherMat = (r = 1) => { const t = leather.clone(); t.needsUpdate = true; t.repeat.set(r, r); owned.push(t); return M(mat(0xffffff, { map: t, metalness: 0.05, roughness: 0.55, clearcoat: 0.15 })); };
+  const leatherMat = (r = 1) => { void r; return M(mat(0x5a3417, { metalness: 0.05, roughness: 0.5, clearcoat: 0.25 })); };
   const side = (r: string, s: 'L' | 'R') => boxes[r + (s === 'L' ? '-' : '+')];
 
   const glows: THREE.MeshBasicMaterial[] = [];
@@ -396,11 +398,33 @@ export function dressProps(kind: HeroKind, model: THREE.Object3D, c: PropCtx): P
   const shieldState = { rot: V(), vel: V(), init: false };
 
   if (kind === 'armadura') {
-    const t = boxes.torso ?? new THREE.Box3(); const b = hh(t);
-    const rc = new THREE.Mesh(G(new THREE.CircleGeometry(0.07, 32)), M(glowMat(0xaaf4ff))); glows.push(rc.material as THREE.MeshBasicMaterial);
-    rc.position.set(b.cx, b.cy + b.h * 0.2, t.max.z + 0.01); put(rc, c.chest);
-    const halo = new THREE.Mesh(G(new THREE.RingGeometry(0.075, 0.105, 32)), M(mat(0xd8a526, { metalness: 1 }))); halo.position.set(b.cx, b.cy + b.h * 0.2, t.max.z + 0.012); put(halo, c.chest);
-    for (const sx of [-1, 1]) { const e = new THREE.Mesh(G(new THREE.PlaneGeometry(0.07, 0.022)), M(glowMat(0xbfffff))); e.position.set(hd.cx + sx * hd.w * 0.2, hd.cy + hd.h * 0.12, hd.max.z + 0.006); put(e, c.head); }
+    // armadura segmentada montada sobre o corpo humanoide: placas presas aos ossos, acabamento metálico de carro
+    const RED = 0xb3121f, GOLD = 0xd8a526;
+    const plate = (color: number, o: THREE.MeshPhysicalMaterialParameters = {}) => M(mat(color, { metalness: 0.92, roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.08, ...o }));
+    const blk = (w: number, h: number, d: number, x: number, y: number, z: number, color: number, bone: THREE.Object3D, rx = 0) => {
+      const m = new THREE.Mesh(G(new THREE.BoxGeometry(w, h, d)), plate(color)); m.position.set(x, y, z); m.rotation.x = rx; put(m, bone); return m;
+    };
+    const ball = (r: number, x: number, y: number, z: number, color: number, bone: THREE.Object3D, sx = 1, sy = 1, sz = 1) => {
+      const m = new THREE.Mesh(G(new THREE.SphereGeometry(r, 20, 14)), plate(color)); m.scale.set(sx, sy, sz); m.position.set(x, y, z); put(m, bone); return m;
+    };
+    // capacete + viseira dourada com olhos acesos
+    const sh = Math.min(hd.h, 0.3); // o osso da cabeça inclui o pescoço: o crânio são os ~0,23 m de cima
+    const skullY = hd.max.y - 0.15, skullZ = hd.cz, sw = Math.max(hd.w, 0.17), sd = Math.max(hd.d, 0.2);
+    ball(1, hd.cx, skullY, skullZ, RED, c.head, sw * 0.68, 0.135, sd * 0.62);
+    blk(sw * 0.74, 0.115, 0.03, hd.cx, skullY - 0.015, skullZ + sd * 0.55, GOLD, c.head, -0.08);
+    blk(sw * 0.34, 0.07, 0.035, hd.cx, skullY - 0.105, skullZ + sd * 0.5, GOLD, c.head, 0.3);
+    for (const sx of [-1, 1]) {
+      const e = new THREE.Mesh(G(new THREE.PlaneGeometry(sw * 0.27, 0.022)), M(glowMat(0xbfffff))); e.position.set(hd.cx + sx * sw * 0.2, skullY + 0.005, skullZ + sd * 0.55 + 0.018); e.rotation.z = -sx * 0.2; put(e, c.head);
+    }
+    void sh;
+    // peitoral angulado + reator + placas do abdômen
+    blk(tor.w * 1.0, tor.h * 0.34, tor.d * 1.1, tor.cx, tor.cy + tor.h * 0.24, tor.cz + 0.012, RED, c.chest, -0.06);
+    for (let k = 0; k < 3; k++) blk(tor.w * (0.62 - k * 0.07), tor.h * 0.09, tor.d * 1.02, tor.cx, tor.cy - tor.h * 0.02 - k * tor.h * 0.11, tor.cz + 0.01, k % 2 ? RED : GOLD, c.chest);
+    const rz = tor.cz + tor.d * 0.55 + 0.04;
+    const rc = new THREE.Mesh(G(new THREE.CircleGeometry(0.052, 32)), M(glowMat(0xc8f6ff))); glows.push(rc.material as THREE.MeshBasicMaterial);
+    rc.position.set(tor.cx, tor.cy + tor.h * 0.24, rz); put(rc, c.chest);
+    const halo = new THREE.Mesh(G(new THREE.RingGeometry(0.056, 0.082, 32)), plate(GOLD, { metalness: 1 })); halo.position.set(tor.cx, tor.cy + tor.h * 0.24, rz - 0.002); put(halo, c.chest);
+    put(ell(pel.cx, pel.max.y - 0.02, pel.cz, pel.w / 2 + 0.018, pel.d / 2 + 0.02, 0.07, GOLD, { metalness: 0.92, roughness: 0.22 }), c.hips);
     const flame = (p: THREE.Vector3, R: number, L: number, bone: THREE.Object3D) => {
       const g = new THREE.Group();
       const core = new THREE.Mesh(G(new THREE.ConeGeometry(R, L, 20, 1, true)), M(glowMat(0xcdefff, 0.85))); core.rotation.x = Math.PI; core.position.y = -L / 2; g.add(core);
@@ -409,14 +433,27 @@ export function dressProps(kind: HeroKind, model: THREE.Object3D, c: PropCtx): P
       g.position.copy(p); g.userData.base = g.scale.clone(); put(g, bone); jetNodes.push(g);
     };
     for (const s of ['L', 'R'] as const) {
-      const fb = new THREE.Box3(); const lg = c.feet.length ? c.feet : [c.lowerLeg[s]];
-      void lg;
-      const lw = lows['shin' + (s === 'L' ? '-' : '+')];
-      if (lw) flame(V(lw.x, 0.02, lw.z), 0.075, 0.55, c.feet.find((f) => f.name.endsWith(s)) ?? c.lowerLeg[s]);
-      const ab = side('arm', s) ?? side('forearm', s);
-      void fb;
-      const hb = side('hand', s) ?? ab;
-      if (hb) { const hq = hh(hb); flame(V(hq.cx, hb.min.y + 0.02, hq.cz), 0.05, 0.32, c.lowerArm[s]); }
+      const ab = side('arm', s), fb = side('forearm', s), hb = side('hand', s), th = side('thigh', s), sn = side('shin', s), bt = side('boot', s);
+      if (ab) {
+        const q = hh(ab);
+        ball(Math.max(0.075, q.w * 0.62), q.cx, ab.max.y - 0.025, q.cz, RED, c.upperArm[s], 1, 0.85, 1);
+        put(ell(q.cx, q.cy - 0.02, q.cz, q.w / 2 + 0.014, q.d / 2 + 0.014, q.h * 0.62, RED, { metalness: 0.92, roughness: 0.22 }), c.upperArm[s]);
+      }
+      if (fb) { const q = hh(fb); put(ell(q.cx, q.cy, q.cz, q.w / 2 + 0.02, q.d / 2 + 0.02, q.h * 0.8, GOLD, { metalness: 0.92, roughness: 0.22 }), c.lowerArm[s]); }
+      if (hb) {
+        const q = hh(hb);
+        blk(q.w * 1.1, q.h * 0.9, q.d * 1.15, q.cx, q.cy, q.cz, GOLD, c.hand[s]);
+        flame(V(q.cx, hb.min.y + 0.01, q.cz), 0.045, 0.3, c.hand[s]);
+      }
+      if (th) { const q = hh(th); put(ell(q.cx, q.cy + 0.02, q.cz, q.w / 2 + 0.016, q.d / 2 + 0.016, q.h * 0.7, RED, { metalness: 0.92, roughness: 0.22 }), c.upperLeg[s]); }
+      if (th && sn) { const q = hh(th); ball(0.058, q.cx, th.min.y + 0.01, q.cz + q.d * 0.3, GOLD, c.lowerLeg[s], 1, 1, 0.8); }
+      if (sn) { const q = hh(sn); put(ell(q.cx, q.cy, q.cz, q.w / 2 + 0.02, q.d / 2 + 0.02, q.h * 0.8, GOLD, { metalness: 0.92, roughness: 0.22 }), c.lowerLeg[s]); }
+      if (bt) {
+        const q = hh(bt);
+        blk(q.w * 1.15, q.h * 0.8, q.d * 1.1, q.cx, bt.min.y + q.h * 0.42, q.cz, RED, c.lowerLeg[s]);
+        const lw = lows['shin' + (s === 'L' ? '-' : '+')];
+        flame(V(q.cx, bt.min.y + 0.005, lw ? lw.z : q.cz), 0.06, 0.45, c.lowerLeg[s]);
+      }
     }
   }
 
@@ -441,7 +478,6 @@ export function dressProps(kind: HeroKind, model: THREE.Object3D, c: PropCtx): P
   if (kind === 'bastiao') {
     put(ell(tor.cx, tor.min.y + 0.09, tor.cz, tor.w / 2 + 0.02, tor.d / 2 + 0.02, 0.07, 0x5a3417, { metalness: 0.05, roughness: 0.5 }), c.hips);
     const bk = new THREE.Mesh(G(new THREE.BoxGeometry(0.06, 0.05, 0.012)), M(mat(0xd0d4de, { metalness: 0.95, roughness: 0.25 }))); bk.position.set(tor.cx, tor.min.y + 0.09, tor.cz + tor.d / 2 + 0.028); put(bk, c.hips);
-    const pel = hh(boxes.pelvis ?? boxes.torso ?? new THREE.Box3());
     for (const sx of [-1, 1]) {
       const pch = new THREE.Mesh(G(new THREE.BoxGeometry(0.07, 0.075, 0.045)), leatherMat(0.4)); pch.position.set(pel.cx + sx * (pel.w / 2 * 0.92), pel.min.y + pel.h * 0.55, pel.cz + pel.d * 0.2); put(pch, c.hips);
       const lid = new THREE.Mesh(G(new THREE.BoxGeometry(0.075, 0.03, 0.05)), M(mat(0x3b2210, { metalness: 0.05 }))); lid.position.set(pch.position.x, pch.position.y + 0.04, pch.position.z); put(lid, c.hips);
@@ -524,7 +560,7 @@ export function dressProps(kind: HeroKind, model: THREE.Object3D, c: PropCtx): P
     const lt = leatherTex(); lt.repeat.set(1, 3); owned.push(lt);
     const handle = new THREE.Mesh(G(new THREE.CylinderGeometry(0.024, 0.024, 0.62, 16)), M(new THREE.MeshPhysicalMaterial({ map: lt, roughness: 0.6, metalness: 0.05 }))); handle.position.y = 0.05; hammer.add(handle);
     const hm = new THREE.Mesh(G(new THREE.BoxGeometry(0.42, 0.2, 0.2)), metal); hm.position.y = 0.43; hammer.add(hm);
-    for (const sx of [-1, 1]) { const cap = new THREE.Mesh(G(new THREE.BoxGeometry(0.03, 0.22, 0.22)), M(mat(0x39404f, { metalness: 0.95, roughness: 0.3 }))); cap.position.set(sx * 0.225, 0.43, 0); hammer.add(cap); }
+    for (const sx of [-1, 1]) { const cap = new THREE.Mesh(G(new THREE.BoxGeometry(0.03, 0.22, 0.22)), M(mat(0xaab3c6, { metalness: 0.5, roughness: 0.35 }))); cap.position.set(sx * 0.225, 0.43, 0); hammer.add(cap); }
     const pommel = new THREE.Mesh(G(new THREE.SphereGeometry(0.03, 12, 8)), M(mat(0x39404f, { metalness: 0.95 }))); pommel.position.y = -0.27; hammer.add(pommel);
     const loop = new THREE.Mesh(G(new THREE.TorusGeometry(0.03, 0.006, 6, 16)), M(new THREE.MeshStandardMaterial({ color: 0x4a2a14 }))); loop.position.y = -0.31; hammer.add(loop);
     // o martelo pende ao longo da mão: cabo para baixo, cabeça embaixo (peso no chão) ou para cima na mão
@@ -562,9 +598,9 @@ export function dressProps(kind: HeroKind, model: THREE.Object3D, c: PropCtx): P
         sh.quaternion.setFromRotationMatrix(sh.matrix);
         // o escudo fica à frente do braço (a face aponta para fora; as costas ficam coladas no antebraço)
         sh.position.copy(elbow).addScaledVector(d, L * 0.8).addScaledVector(face, 0.075);
-        sh.visible = !s.dead;
+        sh.visible = !s.dead && !s.hide;
       }
-      if (hammer) hammer.visible = !s.dead;
+      if (hammer) hammer.visible = !s.dead && !s.hide;
     },
     jets(k, ground) {
       for (const g of jetNodes) { const b = g.userData.base as THREE.Vector3; g.scale.set(b.x * k * ground, b.y * k * ground * 1.2, b.z * k * ground); }

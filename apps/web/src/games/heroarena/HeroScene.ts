@@ -302,6 +302,8 @@ export class HeroScene {
       m.position.set(c.x, c.y, c.z); m.scale.setScalar(r * 0.4);
       push(m, life, r * 0.8);
     };
+    if (kind === HA_FX.ricochet) this.heroes.get(who)?.rig.thrown?.(1.4);
+    if (kind === HA_FX.hammer) this.heroes.get(who)?.rig.thrown?.(1.1);
     if (kind === HA_FX.missile) fly(a, b, 0.3, 0xffb04a, 0.35 + Math.random() * 0.1);
     else if (kind === HA_FX.ricochet) { fly(a, b, 0.42, 0xe8f2ff, 0.22, 14, true); ring(b, 1.6, 0xffffff, 0.3); }
     else if (kind === HA_FX.hammer) { fly(a, b, 0.34, glow, Math.hypot(b.x - a.x, b.z - a.z) > 0.1 ? 0.3 : 0.2, 18); ball(b, 0.7, 0xffffff, 0.2); }

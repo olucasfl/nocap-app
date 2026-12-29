@@ -15,7 +15,7 @@ import { dressProps, makeSuitMaterial, prepareSkin, type Disposable, type Props,
  * por causa do modelo, e a cápsula de colisão do servidor é igual para todos.
  */
 const FILES: Record<HeroKind, string> = {
-  armadura: '/models/heroarena/armadura.fbx',
+  armadura: '/models/heroarena/tecelao.fbx', // mesma base humanoide do Tecelão; a armadura é montada em `HeroSuit`
   tecelao: '/models/heroarena/tecelao.fbx',
   bastiao: '/models/heroarena/bastiao.fbx',
   estrondo: '/models/heroarena/estrondo.fbx',
@@ -24,7 +24,7 @@ const FILES: Record<HeroKind, string> = {
 /** Altura (m) de todos os heróis depois de escalados: a cápsula do servidor é igual para todos. */
 const TARGET_HEIGHT = 1.8;
 /** Largura extra do visual (Bastião mais largo, Estrondo mais forte). Nunca passa da cápsula (raio 0,35). */
-const WIDTH: Record<HeroKind, number> = { armadura: 1, tecelao: 1, bastiao: 1.12, estrondo: 1.08 };
+const WIDTH: Record<HeroKind, number> = { armadura: 1.1, tecelao: 1, bastiao: 1.12, estrondo: 1.08 };
 
 export interface HeroAsset { models: Record<HeroKind, { root: THREE.Group; info: SkinInfo }> }
 
@@ -35,7 +35,7 @@ export function loadHeroModel(): Promise<HeroAsset> {
     const loader = new FBXLoader();
     const entries = await Promise.all(HERO_KINDS.map(async (k) => {
       const root = await loader.loadAsync(FILES[k]);
-      const info = prepareSkin(root, k, k === 'armadura' ? 1.62 : TARGET_HEIGHT, WIDTH[k]);
+      const info = prepareSkin(root, k, k === 'armadura' ? 1.74 : TARGET_HEIGHT, WIDTH[k]);
       return [k, { root, info }] as const;
     }));
     return { models: Object.fromEntries(entries) as HeroAsset['models'] };
@@ -59,12 +59,7 @@ interface RigSpec {
   toe?: [string, string];
 }
 const SPEC: Record<HeroKind, RigSpec> = {
-  armadura: {
-    hips: 'Hips', spine: [['Abdomen', 'Torso'], ['Torso', 'Neck']], head: 'Head', chest: 'Torso',
-    armL: { up: 'UpperArmL', low: 'LowerArmL', end: 'Palm3L' }, armR: { up: 'UpperArmR', low: 'LowerArmR', end: 'Palm3R' },
-    legL: { up: 'UpperLegL', low: 'LowerLegL', end: 'FootL' }, legR: { up: 'UpperLegR', low: 'LowerLegR', end: 'FootR' },
-    handL: 'LowerArmL', handR: 'LowerArmR', rigidFeet: true,
-  },
+  get armadura() { return SPEC.tecelao; },
   tecelao: {
     hips: 'Hips', spine: [['LowerSpine', 'Chest'], ['Chest', 'Neck']], head: 'Head', chest: 'Chest',
     armL: { up: 'UpperArmL', low: 'LowerArmL', end: 'HandL' }, armR: { up: 'UpperArmR', low: 'LowerArmR', end: 'HandR' },
@@ -92,19 +87,19 @@ const wq = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion());
 interface Pose {
   armLu: THREE.Vector3; armLl: THREE.Vector3; armRu: THREE.Vector3; armRl: THREE.Vector3;
   legLu: THREE.Vector3; legLl: THREE.Vector3; legRu: THREE.Vector3; legRl: THREE.Vector3;
-  lean: number; pitch: number; sink: number;
+  lean: number; pitch: number; sink: number; lift: number;
 }
-const mk = (): Pose => ({ armLu: V(0.12, -1, 0), armLl: V(0.1, -1, 0.1), armRu: V(-0.12, -1, 0), armRl: V(-0.1, -1, 0.1), legLu: V(0.04, -1, 0), legLl: V(0.04, -1, 0), legRu: V(-0.04, -1, 0), legRl: V(-0.04, -1, 0), lean: 0, pitch: 0, sink: 0 });
+const mk = (): Pose => ({ armLu: V(0.12, -1, 0), armLl: V(0.1, -1, 0.1), armRu: V(-0.12, -1, 0), armRl: V(-0.1, -1, 0.1), legLu: V(0.04, -1, 0), legLl: V(0.04, -1, 0), legRu: V(-0.04, -1, 0), legRl: V(-0.04, -1, 0), lean: 0, pitch: 0, sink: 0, lift: 0 });
 /** Direção no plano frente-cima girada `a` rad para a frente (a > 0 = para a frente), com abertura lateral `side`. */
 const sag = (a: number, side = 0, out = V()): THREE.Vector3 => out.set(side, -Math.cos(a), Math.sin(a)).normalize();
 
 const damp = (cur: number, target: number, dt: number, rate = 14) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
 const POSE_KEYS = ['armLu', 'armLl', 'armRu', 'armRl', 'legLu', 'legLl', 'legRu', 'legRl'] as const;
 
-const CAST_KIT: Record<HeroKind, { hold: number; castArms: 'both' | 'right' | 'overhead'; guard: 'fists' | 'shield' | 'lean' | 'cross' }> = {
+const CAST_KIT: Record<HeroKind, { hold: number; castArms: 'both' | 'right' | 'left' | 'overhead'; guard: 'fists' | 'shield' | 'lean' | 'cross' }> = {
   armadura: { hold: 0.5, castArms: 'right', guard: 'fists' },
   tecelao: { hold: 0.5, castArms: 'both', guard: 'lean' },
-  bastiao: { hold: 0.5, castArms: 'right', guard: 'shield' },
+  bastiao: { hold: 0.5, castArms: 'left', guard: 'shield' },
   estrondo: { hold: 0.5, castArms: 'overhead', guard: 'cross' },
 };
 
@@ -134,6 +129,7 @@ export class HeroModel {
   private jetK = 0;
   private dead = 0;
   private lastAct: number = HA_ACT.none;
+  private hideProps = 0;
   private actT = 0;
   private punchSide = 1;
   /** Placa de vida 3D em cima da cabeça: desligada na partida (o HUD desenha a placa em HTML). */
@@ -221,7 +217,7 @@ export class HeroModel {
     this.applyPose(0);
     this.props = dressProps(kind, model, {
       bone: (n) => B(n)!, owned: this.owned, hand: { L: B(sp.handL)!, R: B(sp.handR)! }, chest: B(sp.chest)!, head: B(sp.head)!,
-      feet: feet.map((f) => f.node), lowerLeg: { L: B(sp.legL.low)!, R: B(sp.legR.low)! }, upperArm: { L: B(sp.armL.up)!, R: B(sp.armR.up)! },
+      feet: feet.map((f) => f.node), lowerLeg: { L: B(sp.legL.low)!, R: B(sp.legR.low)! }, upperArm: { L: B(sp.armL.up)!, R: B(sp.armR.up)! }, upperLeg: { L: B(sp.legL.up)!, R: B(sp.legR.up)! },
       lowerArm: { L: B(sp.armL.low)!, R: B(sp.armR.low)! }, hips: B(sp.hips)!,
     });
 
@@ -326,6 +322,8 @@ export class HeroModel {
       sag(-aa * sL, 0.12, T.armLu); sag(-aa * sL + elbow, 0.1, T.armLl);
       sag(-aa * sR, -0.12, T.armRu); sag(-aa * sR + elbow, -0.1, T.armRl);
       T.lean = moving ? 0.05 + speedK * 0.3 : breathe * 0.01;
+      // o Homem de Ferro nunca pisa: paira alguns centímetros acima do chão e corre inclinado, como em voo
+      if (this.kind === 'armadura') { T.lift = 0.09 + 0.025 * Math.sin(this.t * 2.4) + speedK * 0.1; T.lean += speedK * 0.25; }
     } else {
       this.airPose(T, i);
     }
@@ -342,6 +340,7 @@ export class HeroModel {
     } else if (act === HA_ACT.cast) {
       const k = Math.min(1, a / 0.12);
       if (kit.castArms === 'both') { raiseRight(k); raiseLeft(k); T.lean += 0.18 * k; }
+      else if (kit.castArms === 'left') { raiseLeft(k); sag(-0.5 * k, -0.1, T.armRu); T.lean += 0.3 * k; }
       else if (kit.castArms === 'right') { raiseRight(k); sag(-0.4 * k, 0.1, T.armLu); T.lean += 0.15 * k; }
       else { sag(2.7 * k, -0.05, T.armRu); sag(2.9 * k, -0.05, T.armRl); T.lean -= 0.1 * k; }
     } else if (act === HA_ACT.castDef) {
@@ -356,10 +355,40 @@ export class HeroModel {
       sag(-0.9 * k, 0.1, T.armLu); sag(-0.8 * k, 0.1, T.armLl); sag(-0.9 * k, -0.1, T.armRu); sag(-0.8 * k, -0.1, T.armRl);
       sag(0.5 * k, 0.04, T.legLu); sag(-0.4 * k, 0.04, T.legLl);
     } else if (act === HA_ACT.ult) {
-      const k = Math.min(1, a / 0.2);
-      T.armLu.set(0.6 * k + 0.12, 0.2 + 0.8 * k - 1 * (1 - k), 0.1).normalize(); T.armLl.copy(T.armLu);
-      T.armRu.set(-0.6 * k - 0.12, 0.2 + 0.8 * k - 1 * (1 - k), 0.1).normalize(); T.armRl.copy(T.armRu);
-      T.lean -= 0.1 * k;
+      // cada herói tem a própria pose de Ultimate
+      const k = Math.min(1, a / 0.25);
+      if (this.kind === 'armadura') {
+        // paira no ar, de braços abertos, e dispara o feixe do peito
+        T.lift = 0.45 * k;
+        sag(0.15, 0.95 * k + 0.1, T.armLu); sag(0.1, 1.0 * k + 0.1, T.armLl); sag(0.15, -0.95 * k - 0.1, T.armRu); sag(0.1, -1.0 * k - 0.1, T.armRl);
+        sag(-0.15, 0.12, T.legLu); sag(-0.2, 0.12, T.legLl); sag(-0.15, -0.12, T.legRu); sag(-0.2, -0.12, T.legRl);
+        T.lean = -0.08 * k;
+      } else if (this.kind === 'tecelao') {
+        // agacha e abre os braços e as pernas como uma estrela antes da explosão de teia
+        const crouch = a < 0.35 ? a / 0.35 : Math.max(0, 1 - (a - 0.35) / 0.2);
+        T.sink = 0.28 * crouch;
+        sag(0.9 * crouch, 0.3, T.legLu); sag(-0.8 * crouch, 0.3, T.legLl); sag(0.9 * crouch, -0.3, T.legRu); sag(-0.8 * crouch, -0.3, T.legRl);
+        const o = a < 0.35 ? 0.25 : 1;
+        T.armLu.set(0.8 * o, 0.55 * o - 0.8 * (1 - o), 0.1).normalize(); T.armLl.copy(T.armLu);
+        T.armRu.set(-0.8 * o, 0.55 * o - 0.8 * (1 - o), 0.1).normalize(); T.armRl.copy(T.armRu);
+        T.lean = 0.2 * crouch;
+      } else if (this.kind === 'bastiao') {
+        // ergue o escudo e o braço, depois desaba no chão
+        const slam = a > 0.35;
+        sag(slam ? 0.6 : 2.9, 0.05, T.armLu); sag(slam ? 0.9 : 3.0, 0.05, T.armLl);
+        sag(slam ? 0.5 : 2.8, -0.05, T.armRu); sag(slam ? 0.7 : 2.9, -0.05, T.armRl);
+        T.lean = slam ? 0.55 : -0.15;
+        T.sink = slam ? 0.18 : 0;
+        if (slam) { sag(0.7, 0.1, T.legLu); sag(-0.6, 0.1, T.legLl); sag(0.4, -0.1, T.legRu); sag(-0.4, -0.1, T.legRl); }
+      } else {
+        // levanta o martelo aos céus e desaba com ele
+        const slam = a > 0.6;
+        T.lift = slam ? 0 : 0.2 * k;
+        sag(slam ? 0.8 : 2.9, 0.05, T.armRu); sag(slam ? 1.0 : 3.0, 0.05, T.armRl);
+        sag(slam ? 0.8 : 2.6, 0.1, T.armLu); sag(slam ? 1.0 : 2.7, 0.1, T.armLl);
+        T.lean = slam ? 0.6 : -0.25;
+        T.sink = slam ? 0.2 : 0;
+      }
     } else if (act === HA_ACT.stun) {
       T.lean = 0.35; sag(0.2, 0.2, T.armLu); sag(0.3, 0.2, T.armLl); sag(0.2, -0.2, T.armRu); sag(0.3, -0.2, T.armRl);
       T.sink = 0.05;
@@ -398,6 +427,9 @@ export class HeroModel {
     return this.kind === 'armadura' || this.kind === 'estrondo' ? Math.min(0.9, 0.25 + Math.hypot(i.speed, i.vy) * 0.06) : 0;
   }
 
+  /** O escudo/martelo foi arremessado: some da mão por `sec` segundos (até voltar). */
+  thrown(sec: number): void { this.hideProps = sec; }
+
   /** Clarão branco no corpo quando toma dano (some em ~0,2 s). */
   flash(): void {
     this.flashK = 1;
@@ -430,16 +462,18 @@ export class HeroModel {
     P.lean = damp(P.lean, T.lean, mdt, rate);
     P.pitch = damp(P.pitch, T.pitch, mdt, 8);
     P.sink = damp(P.sink, T.sink, mdt, 8);
+    P.lift = damp(P.lift, T.lift, mdt, 10);
 
     // morte: cai de costas e fica no chão
     const isDead = i.act === HA_ACT.dead;
     this.dead = damp(this.dead, isDead ? 1 : 0, dt, isDead ? 7 : 20);
     this.pivot.rotation.x = P.pitch - this.dead * Math.PI * 0.5;
-    this.pivot.position.y = 0.9 - this.dead * 0.62 - P.sink;
+    this.pivot.position.y = 0.9 - this.dead * 0.62 - P.sink + P.lift;
     this.applyPose(mdt);
 
     // peças que reagem: escudo e martelo
-    this.props.update(mdt, this.t, i, { act: i.act, dead: isDead });
+    this.hideProps = Math.max(0, this.hideProps - dt);
+    this.props.update(mdt, this.t, i, { act: i.act, dead: isDead, hide: this.hideProps > 0 });
 
     const moving = i.act === HA_ACT.castMove || (!i.grounded && i.vy > -2);
     this.jetK += ((moving ? 1 : 0) - this.jetK) * (1 - Math.exp(-14 * dt));

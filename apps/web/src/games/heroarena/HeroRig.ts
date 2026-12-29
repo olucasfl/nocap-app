@@ -7,6 +7,8 @@ export interface HeroAvatar {
   update(dt: number, i: RigIn): void;
   /** Clarão ao tomar dano (só o modelo de verdade usa). */
   flash?(): void;
+  /** Arma arremessada (escudo, martelo): some da mão por alguns segundos. */
+  thrown?(sec: number): void;
   faceCamera(cam: THREE.Camera): void;
   dispose(): void;
 }
