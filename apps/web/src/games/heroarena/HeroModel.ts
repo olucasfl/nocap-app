@@ -1,163 +1,241 @@
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { HA_ACT, HA_BODY, HA_CAST_ANIM, HA_COMBAT } from '@nocap/games/heroarena';
+import { HA_ACT, HA_BODY, HA_CAST_ANIM } from '@nocap/games/heroarena';
 import type { RigIn } from './HeroRig';
-import { dressHero, heroSuitColor, type Gear, type HeroKind } from './HeroGear';
+import { type HeroKind, HERO_KINDS } from './HeroGear';
 import { HeroCloth, type ClothSpec } from './HeroCloth';
+import { dressProps, makeSuitMaterial, prepareSkin, type Disposable, type Props, type SkinInfo } from './HeroSuit';
 
 /**
- * Manequim e clipes da Universal Animation Library (Quaternius, CC0; ver docs/CREDITS-HEROARENA.md), recortados por
- * `tools/art/slim-ual.mjs`. O clipe amarra nos ossos pelo nome, então os golpes do segundo arquivo tocam no manequim do primeiro.
+ * Heróis de verdade: malhas com esqueleto (CC0, OpenGameArt/Quaternius; ver docs/CREDITS-HEROARENA.md), pintadas por região
+ * do corpo, com peças presas aos ossos e animação procedural. Os quatro arquivos têm esqueletos diferentes, então a
+ * animação não usa clipes: cada segmento (braço, coxa, perna...) é apontado para uma direção no espaço do personagem
+ * (`aim`), a partir da pose de ligação. A mesma função de passo vale para os quatro: ninguém anda ou ataca mais rápido
+ * por causa do modelo, e a cápsula de colisão do servidor é igual para todos.
  */
-export const HERO_MODEL_URL = '/models/heroarena/hero.glb';
-export const HERO_MOVES_URL = '/models/heroarena/hero-moves.glb';
-
-/** Nomes dos clipes, por papel. Outro modelo só precisa mapear os seus aqui. Vários nomes = o servidor alterna entre eles. */
-const CLIP = {
-  idle: ['Idle_Loop'], walk: ['Walk_Loop'], run: ['Jog_Fwd_Loop'], jump: ['Jump_Loop'],
-  punch: ['Punch_Jab', 'Punch_Cross', 'Melee_Hook', 'Melee_Uppercut'], hurt: ['Hit_Chest', 'Hit_Shoulder_L', 'Hit_Shoulder_R', 'Hit_Head'],
-  dead: ['Death01', 'Death02'],
-  cast: ['Spell_Simple_Shoot'], castDef: ['Sword_Block'], castMove: ['DoubleJump'],
-} as const;
-type Role = keyof typeof CLIP;
-
-/** Animação própria de cada herói para o poder de dano (Q), defesa (E) e movimento (Shift). */
-const CAST_CLIPS: Record<HeroKind, { cast: string; castDef: string; castMove: string }> = {
-  armadura: { cast: 'Spell_Simple_Shoot', castDef: 'Spell_Double_Shoot_Loop', castMove: 'Jump_Start' },
-  tecelao: { cast: 'Spell_Double_Shoot_Loop', castDef: 'Hit_Knockback', castMove: 'DoubleJump' },
-  bastiao: { cast: 'Melee_Uppercut', castDef: 'Sword_Block', castMove: 'Melee_Knee' },
-  estrondo: { cast: 'Melee_Combo', castDef: 'Melee_Hook', castMove: 'DoubleJump' },
+const FILES: Record<HeroKind, string> = {
+  armadura: '/models/heroarena/armadura.fbx',
+  tecelao: '/models/heroarena/tecelao.fbx',
+  bastiao: '/models/heroarena/bastiao.fbx',
+  estrondo: '/models/heroarena/estrondo.fbx',
 };
 
-/** Panos presos às costas: nome do osso e medidas em metros (a posição de cada ponta vem dos ombros). */
-const CLOTH: Partial<Record<HeroKind, { color: number; emissive?: number; rows: number; cols: number; length: number; width: number; stiff: number; drop: number }>> = {
-  tecelao: { color: 0xc4122a, emissive: 0x330610, rows: 5, cols: 3, length: 0.6, width: 0.12, stiff: 0, drop: 0.02 },
-  bastiao: { color: 0xd1202f, rows: 4, cols: 5, length: 0.65, width: 0.34, stiff: 1, drop: 0.0 },
-  estrondo: { color: 0xc7202c, emissive: 0x2a0508, rows: 8, cols: 7, length: 0.8, width: 0.46, stiff: 0.15, drop: -0.05 },
-};
+/** Altura (m) de todos os heróis depois de escalados: a cápsula do servidor é igual para todos. */
+const TARGET_HEIGHT = 1.8;
+/** Largura extra do visual (Bastião mais largo, Estrondo mais forte). Nunca passa da cápsula (raio 0,35). */
+const WIDTH: Record<HeroKind, number> = { armadura: 1, tecelao: 1, bastiao: 1.12, estrondo: 1.08 };
 
-export interface HeroAsset { gltf: GLTF; clips: THREE.AnimationClip[] }
+export interface HeroAsset { models: Record<HeroKind, { root: THREE.Group; info: SkinInfo }> }
 
 let loading: Promise<HeroAsset> | null = null;
-/** Carrega o manequim e os clipes uma vez; cada herói faz uma cópia com o próprio esqueleto. */
+/** Carrega e prepara os quatro modelos uma vez; cada herói em campo faz uma cópia com o próprio esqueleto. */
 export function loadHeroModel(): Promise<HeroAsset> {
   return (loading ??= (async () => {
-    const loader = new GLTFLoader();
-    const [gltf, moves] = await Promise.all([loader.loadAsync(HERO_MODEL_URL), loader.loadAsync(HERO_MOVES_URL)]);
-    return { gltf, clips: [...gltf.animations, ...moves.animations] };
+    const loader = new FBXLoader();
+    const entries = await Promise.all(HERO_KINDS.map(async (k) => {
+      const root = await loader.loadAsync(FILES[k]);
+      const info = prepareSkin(root, k, k === 'armadura' ? 1.62 : TARGET_HEIGHT, WIDTH[k]);
+      return [k, { root, info }] as const;
+    }));
+    return { models: Object.fromEntries(entries) as HeroAsset['models'] };
   })());
 }
 
-/** Altura do modelo (m) depois de escalado: bate com a cápsula de 1,8 m do mundo. */
-const TARGET_HEIGHT = 1.8;
-const FADE = 0.16;
+// ---- esqueleto: segmentos apontados por direção ------------------------------------------------------------------
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const DOWN = V(0, -1, 0);
 
+interface Seg { node: THREE.Object3D; v: THREE.Vector3; bind: THREE.Quaternion; dir: THREE.Vector3 }
+interface LimbNames { up: string; low: string; end: string }
+interface RigSpec {
+  hips: string; spine: Array<[string, string]>; head: string; chest: string;
+  armL: LimbNames; armR: LimbNames; legL: LimbNames; legR: LimbNames;
+  /** Osso da mão (para o escudo e o martelo) quando difere do fim do antebraço. */
+  handL: string; handR: string;
+  /** Pé solto no esqueleto (IK): a malha do pé passa a seguir a canela. */
+  rigidFeet?: boolean;
+  /** Ossos dos dedos do pé (esquerdo, direito): dão a direção do pé. */
+  toe?: [string, string];
+}
+const SPEC: Record<HeroKind, RigSpec> = {
+  armadura: {
+    hips: 'Hips', spine: [['Abdomen', 'Torso'], ['Torso', 'Neck']], head: 'Head', chest: 'Torso',
+    armL: { up: 'UpperArmL', low: 'LowerArmL', end: 'Palm3L' }, armR: { up: 'UpperArmR', low: 'LowerArmR', end: 'Palm3R' },
+    legL: { up: 'UpperLegL', low: 'LowerLegL', end: 'FootL' }, legR: { up: 'UpperLegR', low: 'LowerLegR', end: 'FootR' },
+    handL: 'LowerArmL', handR: 'LowerArmR', rigidFeet: true,
+  },
+  tecelao: {
+    hips: 'Hips', spine: [['LowerSpine', 'Chest'], ['Chest', 'Neck']], head: 'Head', chest: 'Chest',
+    armL: { up: 'UpperArmL', low: 'LowerArmL', end: 'HandL' }, armR: { up: 'UpperArmR', low: 'LowerArmR', end: 'HandR' },
+    legL: { up: 'UpperLegL', low: 'LowerLegL', end: 'FootL' }, legR: { up: 'UpperLegR', low: 'LowerLegR', end: 'FootR' },
+    handL: 'HandL', handR: 'HandR', toe: ['ToesL', 'ToesR'],
+  },
+  bastiao: {
+    hips: 'Hips', spine: [['Spine', 'Spine1'], ['Spine1', 'Spine2'], ['Spine2', 'Neck']], head: 'Head', chest: 'Spine2',
+    armL: { up: 'LeftArm', low: 'LeftForeArm', end: 'LeftHand' }, armR: { up: 'RightArm', low: 'RightForeArm', end: 'RightHand' },
+    legL: { up: 'LeftUpLeg', low: 'LeftLeg', end: 'LeftFoot' }, legR: { up: 'RightUpLeg', low: 'RightLeg', end: 'RightFoot' },
+    handL: 'LeftHand', handR: 'RightHand', toe: ['LeftToeBase', 'RightToeBase'],
+  },
+  estrondo: {
+    hips: 'Hips', spine: [['Middle_Spine', 'Chest'], ['Chest', 'Neck']], head: 'Head', chest: 'Chest',
+    armL: { up: 'ArmL', low: 'ForearmL', end: 'HandL' }, armR: { up: 'ArmR', low: 'ForearmR', end: 'HandR' },
+    legL: { up: 'ThighL', low: 'ShinL', end: 'FootL' }, legR: { up: 'ThighR', low: 'ShinR', end: 'FootR' },
+    handL: 'HandL', handR: 'HandR', toe: ['ToesL', 'ToesR'],
+  },
+};
 
-/**
- * Herói com modelo de verdade (malha com esqueleto e pesos) tocado por `AnimationMixer`. Mesma interface do `HeroRig`
- * (`root`, `update`, `faceCamera`, `dispose`), então a cena troca um pelo outro sem saber qual é.
- * Corrida e caminhada se misturam pela velocidade; pulo, soco e morte entram por cima com transição suave.
- */
+const wp = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+const wq = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion());
+
+/** Pose alvo: direção de cada segmento no espaço do personagem (x esquerda, y cima, z frente) + inclinação do corpo. */
+interface Pose {
+  armLu: THREE.Vector3; armLl: THREE.Vector3; armRu: THREE.Vector3; armRl: THREE.Vector3;
+  legLu: THREE.Vector3; legLl: THREE.Vector3; legRu: THREE.Vector3; legRl: THREE.Vector3;
+  lean: number; pitch: number; sink: number;
+}
+const mk = (): Pose => ({ armLu: V(0.12, -1, 0), armLl: V(0.1, -1, 0.1), armRu: V(-0.12, -1, 0), armRl: V(-0.1, -1, 0.1), legLu: V(0.04, -1, 0), legLl: V(0.04, -1, 0), legRu: V(-0.04, -1, 0), legRl: V(-0.04, -1, 0), lean: 0, pitch: 0, sink: 0 });
+/** Direção no plano frente-cima girada `a` rad para a frente (a > 0 = para a frente), com abertura lateral `side`. */
+const sag = (a: number, side = 0, out = V()): THREE.Vector3 => out.set(side, -Math.cos(a), Math.sin(a)).normalize();
+
+const damp = (cur: number, target: number, dt: number, rate = 14) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
+const POSE_KEYS = ['armLu', 'armLl', 'armRu', 'armRl', 'legLu', 'legLl', 'legRu', 'legRl'] as const;
+
+const CAST_KIT: Record<HeroKind, { hold: number; castArms: 'both' | 'right' | 'overhead'; guard: 'fists' | 'shield' | 'lean' | 'cross' }> = {
+  armadura: { hold: 0.5, castArms: 'right', guard: 'fists' },
+  tecelao: { hold: 0.5, castArms: 'both', guard: 'lean' },
+  bastiao: { hold: 0.5, castArms: 'right', guard: 'shield' },
+  estrondo: { hold: 0.5, castArms: 'overhead', guard: 'cross' },
+};
+
 export class HeroModel {
   readonly root = new THREE.Group();
-  private readonly mixer: THREE.AnimationMixer;
-  private readonly actions = new Map<string, THREE.AnimationAction>();
-  private readonly roles = new Map<Role, string[]>();
-  private picks = 0;
+  private readonly pivot = new THREE.Group();
+  private readonly model: THREE.Object3D;
+  private readonly kind: HeroKind;
+  private readonly spec: RigSpec;
+  private readonly segs = new Map<string, Seg>();
+  private readonly order: string[] = [];
+  private readonly all: Array<{ n: THREE.Object3D; q: THREE.Quaternion }> = [];
+  private readonly pose = mk();
+  private readonly props: Props;
   private readonly bar: THREE.Group;
   private readonly barFill: THREE.Mesh;
-  private readonly owned: Array<THREE.BufferGeometry | THREE.Material> = [];
-  private current = '';
-  private readonly gear: Gear;
+  private readonly owned: Disposable[] = [];
+  private readonly mats: THREE.MeshPhysicalMaterial[] = [];
+  private readonly cloths: HeroCloth[] = [];
+  private readonly frame = new THREE.Quaternion();
+  private phase = Math.random() * 6;
+  private t = 0;
   private pulse = Math.random() * 6;
-  private lastAct: number = HA_ACT.none;
-  private roleNow: Role = 'idle';
   private shown = 1;
-  /** Placa de vida 3D em cima da cabeça: desligada na partida (o HUD desenha a placa em HTML). */
-  barOn = false;
-  private readonly bodyMats: THREE.MeshStandardMaterial[] = [];
   private flashK = 0;
   private freeze = 0;
   private jetK = 0;
-  private readonly cloths: HeroCloth[] = [];
-  private readonly kind: HeroKind;
+  private dead = 0;
+  private lastAct: number = HA_ACT.none;
+  private actT = 0;
+  private punchSide = 1;
+  /** Placa de vida 3D em cima da cabeça: desligada na partida (o HUD desenha a placa em HTML). */
+  barOn = false;
 
   constructor(asset: HeroAsset, kind: HeroKind) {
     this.kind = kind;
-    const tint = heroSuitColor(kind);
-    const model = cloneSkinned(asset.gltf.scene);
-    this.gear = dressHero(model, kind);
-    this.owned.push(...this.gear.owned);
-    // O manequim já vem em metros; mesmo assim escala pela altura real para qualquer modelo caber na cápsula.
+    this.spec = SPEC[kind];
+    const src = asset.models[kind];
+    const model = cloneSkinned(src.root);
+    this.model = model;
     model.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(model, true);
-    const h = box.max.y - box.min.y || TARGET_HEIGHT;
-    const k = TARGET_HEIGHT / h;
-    model.scale.setScalar(k);
-    model.position.y = -box.min.y * k;
-    // o robô de teste olha para +Z; o mundo usa -Z como frente
+    const B = (n: string) => model.getObjectByName(n) ?? null;
+
+    // pé solto do robô: uma junta própria na canela leva a malha do pé
+    const feet: Array<{ node: THREE.Object3D; name: string }> = [];
+    if (this.spec.rigidFeet) {
+      for (const s of ['L', 'R'] as const) {
+        const lowName = s === 'L' ? this.spec.legL.low : this.spec.legR.low;
+        const low = B(lowName);
+        const mesh = B(s === 'L' ? 'FootL' : 'FootR');
+        const meshes: THREE.Object3D[] = [];
+        mesh?.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o); });
+        if (!low || meshes.length === 0) continue;
+        const pivotNode = new THREE.Object3D();
+        pivotNode.name = `anklePivot${s}`;
+        low.add(pivotNode);
+        pivotNode.position.copy(low.worldToLocal(wp(B(s === 'L' ? this.spec.legL.end : this.spec.legR.end)!)));
+        low.updateMatrixWorld(true);
+        for (const m of meshes) pivotNode.attach(m);
+        feet.push({ node: pivotNode, name: s });
+      }
+    }
+    model.updateMatrixWorld(true);
+
+    // vetores de ligação: de cada osso para o próximo, no espaço local do osso
+    const addSeg = (key: string, node: THREE.Object3D | null, toPos: THREE.Vector3 | null, fixedWorld?: THREE.Vector3) => {
+      if (!node) return;
+      const q = wq(node);
+      const dirW = fixedWorld ? fixedWorld.clone() : toPos!.clone().sub(wp(node)).normalize();
+      const v = dirW.applyQuaternion(q.clone().invert()).normalize();
+      this.segs.set(key, { node, v, bind: node.quaternion.clone(), dir: V() });
+      this.order.push(key);
+    };
+    const pos = (n: string) => { const o = B(n); return o ? wp(o) : null; };
+    const sp = this.spec;
+    addSeg('hips', B(sp.hips), pos(sp.spine[0]![0]));
+    for (const [a, b] of sp.spine) addSeg(`sp_${a}`, B(a), pos(b));
+    for (const [s, L] of [['L', sp.armL], ['R', sp.armR]] as const) {
+      addSeg(`arm${s}u`, B(L.up), pos(L.low));
+      {
+        const lowN = B(L.low), upN = B(L.up);
+        const end = pos(L.end) ?? (lowN && upN ? wp(lowN).add(wp(lowN).sub(wp(upN))) : null);
+        if (end) addSeg(`arm${s}l`, lowN, end);
+      }
+    }
+    for (const [s, L] of [['L', sp.legL], ['R', sp.legR]] as const) {
+      addSeg(`leg${s}u`, B(L.up), pos(L.low));
+      addSeg(`leg${s}l`, B(L.low), pos(L.end));
+    }
+    // pés: ficam sempre apontando para a frente, na horizontal
+    const FWD = V(0, 0, 1);
+    for (const s of ['L', 'R'] as const) {
+      const f = feet.find((x) => x.name === s)?.node ?? B(s === 'L' ? sp.legL.end : sp.legR.end);
+      const toe = sp.toe ? B(sp.toe[s === 'L' ? 0 : 1]) : null;
+      if (f && toe) addSeg(`foot${s}`, f, wp(toe));
+      else if (f) addSeg(`foot${s}`, f, null, FWD);
+    }
+    for (const k of this.order) { const sg = this.segs.get(k)!; this.all.push({ n: sg.node, q: sg.bind }); }
+
+    // escala e posição (já feitas em `prepareSkin` no arquivo-fonte, copiadas pelo clone)
+    this.pivot.position.y = 0.9;
+    model.position.y -= 0.9;
     const holder = new THREE.Group();
-    holder.rotation.y = Math.PI;
-    holder.add(model);
+    holder.rotation.y = Math.PI; // os modelos olham para +Z; o mundo usa -Z como frente
+    holder.add(this.pivot);
+    this.pivot.add(model);
     this.root.add(holder);
+
+    // pano (capa do Estrondo): linha de cima presa ao osso do peito
+    if (kind === 'estrondo') this.addCape(model, B(sp.chest)!);
+
+    // idle: aplica a pose neutra uma vez para vestir e prender as peças na pose de repouso
+    this.root.updateMatrixWorld(true);
+    this.applyPose(0);
+    this.props = dressProps(kind, model, {
+      bone: (n) => B(n)!, owned: this.owned, hand: { L: B(sp.handL)!, R: B(sp.handR)! }, chest: B(sp.chest)!, head: B(sp.head)!,
+      feet: feet.map((f) => f.node), lowerLeg: { L: B(sp.legL.low)!, R: B(sp.legR.low)! }, upperArm: { L: B(sp.armL.up)!, R: B(sp.armR.up)! },
+      lowerArm: { L: B(sp.armL.low)!, R: B(sp.armR.low)! }, hips: B(sp.hips)!,
+    });
 
     model.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       m.castShadow = true;
       m.frustumCulled = false; // malha com esqueleto: a caixa de corte não acompanha os ossos
-      const src = m.material as THREE.MeshStandardMaterial;
-      const mat = src.clone();
-      // `M_Main` é o corpo do manequim: leva a cor do herói; `M_Joints` (juntas) fica escuro
-      if (src.name === 'M_Main') mat.color.set(tint);
-      else mat.color.multiplyScalar(0.5);
-      mat.metalness = 0.15;
-      mat.roughness = 0.45;
-      mat.envMapIntensity = 1.1;
-      m.material = mat;
-      this.owned.push(mat);
-      this.bodyMats.push(mat);
+      if (!m.geometry.getAttribute('bpos')) return; // peças (escudo, martelo...) mantêm o material próprio
+      const own = makeSuitMaterial(kind, m.material as THREE.Material, src.info);
+      m.material = own;
+      this.owned.push(own);
+      this.mats.push(own);
     });
-
-    this.mixer = new THREE.AnimationMixer(model);
-    for (const role of Object.keys(CLIP) as Role[]) {
-      const names: string[] = [];
-      const own = role === 'cast' || role === 'castDef' || role === 'castMove' ? [CAST_CLIPS[kind][role]] : CLIP[role];
-      for (const name of own) {
-        const clip = asset.clips.find((c) => c.name === name);
-        if (!clip) continue;
-        const a = this.mixer.clipAction(clip);
-        if (role !== 'idle' && role !== 'walk' && role !== 'run') {
-          a.setLoop(THREE.LoopOnce, 1);
-          a.clampWhenFinished = true;
-        }
-        this.actions.set(name, a);
-        names.push(name);
-      }
-      this.roles.set(role, names);
-    }
-    this.play('idle', 0);
-
-    // pano: preso ao osso das costas, sai da linha dos ombros para baixo
-    const cs = CLOTH[kind];
-    if (cs) {
-      this.root.updateMatrixWorld(true);
-      const back = new THREE.Vector3(0, 0, -1).transformDirection(model.matrixWorld);
-      const wp = (n: string) => new THREE.Vector3().setFromMatrixPosition((model.getObjectByName(n) as THREE.Bone).matrixWorld);
-      const l = wp('clavicle_l'), r = wp('clavicle_r');
-      const mid = l.clone().lerp(r, 0.5);
-      const side = r.clone().sub(l).setY(0).normalize();
-      const bone = model.getObjectByName('spine_03') as THREE.Bone;
-      const anchors: THREE.Vector3[] = [];
-      for (let c = 0; c < cs.cols; c++) {
-        const t = (c / (cs.cols - 1) - 0.5) * cs.width;
-        const w = mid.clone().addScaledVector(side, t).addScaledVector(back, 0.15).add(new THREE.Vector3(0, -cs.drop, 0));
-        anchors.push(bone.worldToLocal(w));
-      }
-      const spec: ClothSpec = { bone: 'spine_03', anchors, rows: cs.rows, length: cs.length, color: cs.color, emissive: cs.emissive, stiff: cs.stiff };
-      this.cloths.push(new HeroCloth(spec, bone, this.root, 1));
-    }
 
     this.bar = new THREE.Group();
     this.bar.position.y = 2.15;
@@ -175,18 +253,149 @@ export class HeroModel {
     this.root.add(this.bar);
   }
 
-  /** Toca o clipe do papel (se houver vários, `pick` escolhe qual); devolve a ação. */
-  private play(role: Role, fade = FADE, speed = 1, pick = 0): THREE.AnimationAction | null {
-    const names = this.roles.get(role) ?? [];
-    const name = names[pick % Math.max(names.length, 1)];
-    const next = name ? this.actions.get(name) : undefined;
-    if (!next || !name) return null;
-    const prev = this.actions.get(this.current);
-    if (prev === next && next.isRunning()) { next.timeScale = speed; return next; }
-    next.reset().setEffectiveWeight(1).setEffectiveTimeScale(speed).fadeIn(fade).play();
-    if (prev && prev !== next) prev.fadeOut(fade);
-    this.current = name;
-    return next;
+  private addCape(model: THREE.Object3D, chest: THREE.Object3D): void {
+    model.updateMatrixWorld(true);
+    const c = wp(chest);
+    const head = wp(model.getObjectByName(this.spec.head)!);
+    const topY = (c.y + head.y) / 2 + 0.02;
+    const anchors: THREE.Vector3[] = [];
+    const cols = 9;
+    const back = V(0, 0, -1).transformDirection(model.matrixWorld); // costas do personagem (modelo olha para +Z)
+    for (let i = 0; i < cols; i++) {
+      const t = (i / (cols - 1) - 0.5) * 0.66;
+      // linha de cima em arco colado nas costas e nos ombros, depois cai
+      const w = V(c.x + t, topY - Math.pow(Math.abs(t) / 0.33, 2) * 0.06, c.z).addScaledVector(back, 0.17 - Math.pow(Math.abs(t) / 0.33, 2) * 0.05);
+      anchors.push(chest.worldToLocal(w));
+    }
+    const spec: ClothSpec = { bone: chest.name, anchors, rows: 12, length: 1.15, color: 0x9a1020, stiff: 0.1 };
+    this.cloths.push(new HeroCloth(spec, chest, this.root, 1));
+  }
+
+  /** Reaplica a pose atual: restaura a pose de ligação e aponta cada segmento para a sua direção. */
+  private applyPose(dt: number): void {
+    void dt;
+    for (const a of this.all) a.n.quaternion.copy(a.q);
+    this.pivot.updateMatrixWorld(true);
+    this.pivot.getWorldQuaternion(this.frame);
+    const P = this.pose;
+    const up = V(0, 1, 0);
+    const tilt = (a: number) => V(0, Math.cos(a), Math.sin(a)).normalize();
+    const q = new THREE.Quaternion();
+    const qp = new THREE.Quaternion();
+    const cur = new THREE.Vector3();
+    const tgt = new THREE.Vector3();
+    const aim = (key: string, dirChar: THREE.Vector3) => {
+      const s = this.segs.get(key);
+      if (!s) return;
+      s.node.updateWorldMatrix(true, false);
+      s.node.getWorldQuaternion(q);
+      cur.copy(s.v).applyQuaternion(q);
+      tgt.copy(dirChar).applyQuaternion(this.frame).normalize();
+      const dq = new THREE.Quaternion().setFromUnitVectors(cur, tgt);
+      const nw = dq.multiply(q);
+      if (s.node.parent) { s.node.parent.getWorldQuaternion(qp); s.node.quaternion.copy(qp.invert().multiply(nw)); } else s.node.quaternion.copy(nw);
+      s.node.updateMatrixWorld(true);
+    };
+    aim('hips', tilt(P.lean * 0.4));
+    for (const [a] of this.spec.spine) aim(`sp_${a}`, tilt(P.lean * 0.6));
+    aim('armLu', P.armLu); aim('armLl', P.armLl); aim('armRu', P.armRu); aim('armRl', P.armRl);
+    aim('legLu', P.legLu); aim('legLl', P.legLl); aim('legRu', P.legRu); aim('legRl', P.legRl);
+    aim('footL', V(0, -0.06, 1)); aim('footR', V(0, -0.06, 1));
+    void up; void DOWN;
+  }
+
+  /** Alvo da pose para o estado atual (andar, correr, pular, golpes, poderes, Ultimate...). */
+  private target(i: RigIn, dt: number): Pose {
+    const T = mk();
+    const kit = CAST_KIT[this.kind];
+    const speedK = Math.min(1, i.speed / HA_BODY.run);
+    const moving = i.speed > 0.4 && i.grounded;
+    if (moving) this.phase += dt * (3.2 + i.speed * 1.5);
+    const ph = this.phase;
+    const breathe = Math.sin(this.t * 2.2);
+
+    // base: andar/correr/idle
+    if (i.grounded) {
+      const amp = moving ? 0.28 + speedK * 0.5 : 0;
+      const kneeK = moving ? 0.35 + speedK * 0.9 : 0.05;
+      const sL = Math.sin(ph), sR = Math.sin(ph + Math.PI);
+      sag(amp * sL, 0.04, T.legLu); sag(amp * sL - kneeK * Math.max(0, Math.cos(ph)), 0.04, T.legLl);
+      sag(amp * sR, -0.04, T.legRu); sag(amp * sR - kneeK * Math.max(0, Math.cos(ph + Math.PI)), -0.04, T.legRl);
+      const aa = moving ? 0.25 + speedK * 0.55 : 0.02 + breathe * 0.015;
+      const elbow = moving ? 0.35 + speedK * 0.9 : 0.12;
+      sag(-aa * sL, 0.12, T.armLu); sag(-aa * sL + elbow, 0.1, T.armLl);
+      sag(-aa * sR, -0.12, T.armRu); sag(-aa * sR + elbow, -0.1, T.armRl);
+      T.lean = moving ? 0.05 + speedK * 0.3 : breathe * 0.01;
+    } else {
+      this.airPose(T, i);
+    }
+
+    // ações por cima
+    const act = i.act;
+    const a = this.actT;
+    const raiseRight = (k: number) => { sag(1.45 * k + 0.1, -0.03, T.armRu); sag(1.55 * k + 0.1, -0.02, T.armRl); };
+    const raiseLeft = (k: number) => { sag(1.45 * k + 0.1, 0.03, T.armLu); sag(1.55 * k + 0.1, 0.02, T.armLl); };
+    if (act === HA_ACT.punch) {
+      const k = Math.sin(Math.min(1, a / 0.28) * Math.PI);
+      if (this.punchSide > 0) raiseRight(0.4 + 0.6 * k); else raiseLeft(0.4 + 0.6 * k);
+      T.lean += 0.25 * k;
+    } else if (act === HA_ACT.cast) {
+      const k = Math.min(1, a / 0.12);
+      if (kit.castArms === 'both') { raiseRight(k); raiseLeft(k); T.lean += 0.18 * k; }
+      else if (kit.castArms === 'right') { raiseRight(k); sag(-0.4 * k, 0.1, T.armLu); T.lean += 0.15 * k; }
+      else { sag(2.7 * k, -0.05, T.armRu); sag(2.9 * k, -0.05, T.armRl); T.lean -= 0.1 * k; }
+    } else if (act === HA_ACT.castDef) {
+      const k = Math.min(1, a / 0.1);
+      if (kit.guard === 'fists') { sag(0.9 * k, -0.1, T.armRu); sag(2.3 * k, -0.1, T.armRl); sag(0.9 * k, 0.1, T.armLu); sag(2.3 * k, 0.1, T.armLl); }
+      else if (kit.guard === 'shield') { sag(1.3 * k, 0.15, T.armLu); sag(1.5 * k, 0.1, T.armLl); sag(0.6 * k, -0.1, T.armRu); sag(1.9 * k, -0.1, T.armRl); T.lean += 0.1 * k; }
+      else if (kit.guard === 'cross') { sag(1.0 * k, -0.35, T.armRu); sag(2.0 * k, 0.5, T.armRl); sag(1.0 * k, 0.35, T.armLu); sag(2.0 * k, -0.5, T.armLl); }
+      else { T.lean -= 0.2 * k; sag(0.4 * k, 0.5, T.armLu); sag(0.5 * k, 0.6, T.armLl); sag(0.4 * k, -0.5, T.armRu); sag(0.5 * k, -0.6, T.armRl); }
+    } else if (act === HA_ACT.castMove) {
+      const k = Math.min(1, a / 0.1);
+      T.lean += 0.5 * k;
+      sag(-0.9 * k, 0.1, T.armLu); sag(-0.8 * k, 0.1, T.armLl); sag(-0.9 * k, -0.1, T.armRu); sag(-0.8 * k, -0.1, T.armRl);
+      sag(0.5 * k, 0.04, T.legLu); sag(-0.4 * k, 0.04, T.legLl);
+    } else if (act === HA_ACT.ult) {
+      const k = Math.min(1, a / 0.2);
+      T.armLu.set(0.6 * k + 0.12, 0.2 + 0.8 * k - 1 * (1 - k), 0.1).normalize(); T.armLl.copy(T.armLu);
+      T.armRu.set(-0.6 * k - 0.12, 0.2 + 0.8 * k - 1 * (1 - k), 0.1).normalize(); T.armRl.copy(T.armRu);
+      T.lean -= 0.1 * k;
+    } else if (act === HA_ACT.stun) {
+      T.lean = 0.35; sag(0.2, 0.2, T.armLu); sag(0.3, 0.2, T.armLl); sag(0.2, -0.2, T.armRu); sag(0.3, -0.2, T.armRl);
+      T.sink = 0.05;
+    } else if (act === HA_ACT.hurt) {
+      const k = Math.sin(Math.min(1, a / 0.25) * Math.PI);
+      T.lean = -0.35 * k;
+      sag(1.0 * k, 0.5, T.armLu); sag(1.2 * k, 0.5, T.armLl); sag(1.0 * k, -0.5, T.armRu); sag(1.2 * k, -0.5, T.armRl);
+    }
+    T.pitch = 0;
+    if (!i.grounded && act !== HA_ACT.dead) T.pitch = this.airPitch(i);
+    return T;
+  }
+
+  private airPose(T: Pose, i: RigIn): void {
+    const rising = i.vy > 0.5;
+    if (this.kind === 'armadura') {
+      // voo: corpo reto inclinado para a frente, braços para trás, pernas juntas (jatos nas mãos e nos pés)
+      sag(-0.5, 0.06, T.armLu); sag(-0.45, 0.06, T.armLl); sag(-0.5, -0.06, T.armRu); sag(-0.45, -0.06, T.armRl);
+      sag(-0.2, 0.03, T.legLu); sag(-0.25, 0.03, T.legLl); sag(-0.2, -0.03, T.legRu); sag(-0.25, -0.03, T.legRl);
+      T.lean = 0.1;
+    } else if (this.kind === 'estrondo') {
+      // voando com o martelo: um punho para a frente
+      sag(2.7, -0.05, T.armRu); sag(2.8, -0.05, T.armRl); sag(-0.2, 0.3, T.armLu); sag(-0.1, 0.3, T.armLl);
+      sag(0.5, 0.04, T.legLu); sag(-0.3, 0.04, T.legLl); sag(-0.2, -0.04, T.legRu); sag(-0.5, -0.04, T.legRl);
+      T.lean = 0.15;
+    } else {
+      // pulo: joelhos dobrados, braços abertos
+      const tuck = rising ? 0.5 : 0.3;
+      sag(0.9 * tuck + 0.2, 0.04, T.legLu); sag(-0.9 * tuck, 0.04, T.legLl); sag(0.3 * tuck, -0.04, T.legRu); sag(-0.6 * tuck, -0.04, T.legRl);
+      sag(0.2, 0.7, T.armLu); sag(0.3, 0.6, T.armLl); sag(0.2, -0.7, T.armRu); sag(0.3, -0.6, T.armRl);
+      T.lean = rising ? 0.05 : 0.15;
+    }
+  }
+
+  private airPitch(i: RigIn): number {
+    return this.kind === 'armadura' || this.kind === 'estrondo' ? Math.min(0.9, 0.25 + Math.hypot(i.speed, i.vy) * 0.06) : 0;
   }
 
   /** Clarão branco no corpo quando toma dano (some em ~0,2 s). */
@@ -200,67 +409,61 @@ export class HeroModel {
   }
 
   update(dt: number, i: RigIn): void {
-    const dead = i.act === HA_ACT.dead;
-    let role: Role;
-    let speed = 1;
-    if (dead) role = 'dead';
-    else if (i.act === HA_ACT.punch) role = 'punch';
-    else if (i.act === HA_ACT.cast) role = 'cast';
-    else if (i.act === HA_ACT.castDef) role = 'castDef';
-    else if (i.act === HA_ACT.castMove) role = 'castMove';
-    else if (i.act === HA_ACT.hurt) role = 'hurt';
-    else if (!i.grounded) role = 'jump';
-    else if (i.speed > HA_BODY.run * 0.55) { role = 'run'; speed = Math.max(0.7, i.speed / HA_BODY.run); }
-    else if (i.speed > 0.4) { role = 'walk'; speed = Math.max(0.6, i.speed / 2.4); }
-    else role = 'idle';
-
-    if (i.act !== this.lastAct || (role !== this.roleNow && (role === 'jump' || role === 'idle' || role === 'walk' || role === 'run'))) {
-      if (role !== 'idle' && role !== 'walk' && role !== 'run' && role !== 'jump') {
-        // golpes alternam entre os clipes; cada novo disparo recomeça do início e dura o mesmo que no servidor
-        const names = this.roles.get(role) ?? [];
-        const pick = role === 'punch' || role === 'hurt' ? this.picks++ : 0;
-        const a = this.actions.get(names[pick % Math.max(names.length, 1)] ?? '');
-        a?.stop();
-        const len = a?.getClip().duration ?? 1;
-        const want = role === 'cast' || role === 'castDef' || role === 'castMove' ? HA_CAST_ANIM / 60 : role === 'punch' ? HA_COMBAT.punchAnim / 60 : role === 'hurt' ? HA_COMBAT.hurtAnim / 60 : len;
-        this.play(role, role === 'punch' || role === 'cast' || role === 'castDef' || role === 'castMove' ? 0.05 : 0.08, len / want, pick);
-      } else this.play(role, FADE, speed);
-    } else if (role === 'run' || role === 'walk') {
-      const a = this.actions.get(this.current);
-      if (a) a.timeScale = speed;
-    }
-    this.roleNow = role;
-    this.lastAct = i.act;
     this.freeze = Math.max(0, this.freeze - dt);
     const mdt = this.freeze > 0 ? 0 : dt;
-    this.mixer.update(mdt);
-    // jatos das botas: acendem no ar e no impulso, com tremor
-    if (this.gear.jets.length) {
-      const on = role === 'castMove' || (!i.grounded && i.vy > -2) ? 1 : 0;
-      this.jetK += (on - this.jetK) * (1 - Math.exp(-14 * dt));
-      const k = Math.max(0.001, this.jetK * (0.85 + Math.random() * 0.3));
-      for (const j of this.gear.jets) j.scale.copy(j.userData.base as THREE.Vector3).multiply(new THREE.Vector3(k, k * 1.2, k));
+    this.t += mdt;
+    if (i.act !== this.lastAct) {
+      this.actT = 0;
+      if (i.act === HA_ACT.punch) this.punchSide = -this.punchSide;
+      this.lastAct = i.act;
     }
+    this.actT += mdt;
+    const T = this.target(i, mdt);
+    const P = this.pose;
+    const fast = i.act === HA_ACT.punch || i.act === HA_ACT.cast || i.act === HA_ACT.castDef || i.act === HA_ACT.castMove || i.act === HA_ACT.hurt || i.act === HA_ACT.ult;
+    const rate = fast ? 26 : 12;
+    for (const k of POSE_KEYS) {
+      const p = P[k], t = T[k];
+      p.x = damp(p.x, t.x, mdt, rate); p.y = damp(p.y, t.y, mdt, rate); p.z = damp(p.z, t.z, mdt, rate);
+      p.normalize();
+    }
+    P.lean = damp(P.lean, T.lean, mdt, rate);
+    P.pitch = damp(P.pitch, T.pitch, mdt, 8);
+    P.sink = damp(P.sink, T.sink, mdt, 8);
+
+    // morte: cai de costas e fica no chão
+    const isDead = i.act === HA_ACT.dead;
+    this.dead = damp(this.dead, isDead ? 1 : 0, dt, isDead ? 7 : 20);
+    this.pivot.rotation.x = P.pitch - this.dead * Math.PI * 0.5;
+    this.pivot.position.y = 0.9 - this.dead * 0.62 - P.sink;
+    this.applyPose(mdt);
+
+    // peças que reagem: escudo e martelo
+    this.props.update(mdt, this.t, i, { act: i.act, dead: isDead });
+
+    const moving = i.act === HA_ACT.castMove || (!i.grounded && i.vy > -2);
+    this.jetK += ((moving ? 1 : 0) - this.jetK) * (1 - Math.exp(-14 * dt));
+    this.props.jets(Math.max(0.001, this.jetK * (0.85 + Math.random() * 0.3)), i.grounded && i.act !== HA_ACT.castMove ? 0.18 : 1);
+
     for (const c of this.cloths) c.update(mdt === 0 ? 0.0001 : dt);
-    // o brilho (reator, visor, raios) pulsa devagar
     this.pulse += dt * 3;
-    const glowK = 1.3 + Math.sin(this.pulse) * 0.5;
-    for (const g of this.gear.glow) g.emissiveIntensity = glowK;
+    this.props.glow(1.3 + Math.sin(this.pulse) * 0.5);
 
     const f = Math.min(Math.max(i.hp, 0), 1);
     this.shown += (f - this.shown) * (1 - Math.exp(-10 * dt));
     this.barFill.scale.x = Math.max(this.shown, 0.001);
     this.barFill.position.x = -0.43 * (1 - this.shown);
     (this.barFill.material as THREE.MeshBasicMaterial).color.setHex(f > 0.5 ? 0x4cd964 : f > 0.25 ? 0xffd23f : 0xd0342c);
-    this.bar.visible = this.barOn && !dead;
+    this.bar.visible = this.barOn && !isDead;
     this.flashK = Math.max(0, this.flashK - dt * 5);
     const fk = this.flashK * this.flashK * 0.9;
-    for (const m of this.bodyMats) m.emissive.setRGB(fk, fk, fk);
+    for (const m of this.mats) m.emissive.setRGB(fk, fk, fk);
+    void HA_CAST_ANIM;
   }
 
   dispose(): void {
-    this.mixer.stopAllAction();
     this.cloths.forEach((c) => c.dispose());
+    this.props.dispose();
     this.owned.forEach((o) => o.dispose());
   }
 }

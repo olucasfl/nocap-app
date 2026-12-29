@@ -1,0 +1,15 @@
+<!doctype html><body><script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+const out = {};
+for (const n of ['quaternius-robot','humanoid','human','cknight']) {
+  const o = await new FBXLoader().loadAsync(`/models/heroarena/candidates/${n}.fbx`);
+  o.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(o, true); const sz = b.getSize(new THREE.Vector3()); const k = 1.9 / sz.y;
+  const rows = []; const v = new THREE.Vector3();
+  o.traverse((x) => { if (x.isBone) { x.getWorldPosition(v); rows.push(`${x.parent && x.parent.isBone ? x.parent.name : '-'}>${x.name} (${(v.x*k).toFixed(2)},${((v.y-b.min.y)*k).toFixed(2)},${(v.z*k).toFixed(2)})`); } });
+  const meshes = []; o.traverse((x) => { if (x.isMesh) meshes.push(x.name + (x.isSkinnedMesh ? '*' : '') + '@' + (x.parent ? x.parent.name : '')); });
+  out[n] = { rows, meshes };
+}
+window.__b = out;
+</script></body>
