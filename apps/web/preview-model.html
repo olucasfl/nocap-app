@@ -1,0 +1,39 @@
+<!doctype html><html><body style="margin:0;background:#0b1020"><canvas id="c" style="width:100vw;height:100vh;display:block"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+const q = new URLSearchParams(location.search);
+const src = q.get('src') || 'quaternius-robot';
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+r.setPixelRatio(1); r.setSize(innerWidth, innerHeight, false);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+const s = new THREE.Scene(); s.background = new THREE.Color(0x0d1424);
+const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+const key = new THREE.DirectionalLight(0xffffff, 3); key.position.set(2, 4, 3); key.castShadow = true; s.add(key);
+const rim = new THREE.DirectionalLight(0x4fe6ff, 2.5); rim.position.set(-3, 2, -2); s.add(rim);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(1.6, 48), new THREE.MeshStandardMaterial({ color: 0x141b2c, metalness: .8, roughness: .3 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; s.add(floor);
+new FBXLoader().load(`/models/heroarena/candidates/${src}.fbx`, (o) => {
+  const box = new THREE.Box3().setFromObject(o); const h = box.max.y - box.min.y; const k = 1.9 / h; o.scale.setScalar(k);
+  box.setFromObject(o); o.position.y -= box.min.y; o.position.x -= (box.max.x + box.min.x) / 2; o.position.z -= (box.max.z + box.min.z) / 2;
+  let n = 0;
+  o.traverse((m) => { if (!m.isMesh) return; m.castShadow = true; n++;
+    const old = m.material; const arr = Array.isArray(old) ? old : [old];
+    const mk = (mat, i) => {
+      // Armadura: carmesim e dourado, reator ciano nos tons claros
+      const c = mat.color ? mat.color.clone() : new THREE.Color(0x888888);
+      const lum = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
+      const gold = (i + n) % 2 === 0;
+      return new THREE.MeshPhysicalMaterial({ color: gold ? 0xd8a526 : 0x9a1020, metalness: .92, roughness: .2, clearcoat: 1, clearcoatRoughness: .1, normalMap: mat.normalMap || null });
+    };
+    m.material = Array.isArray(old) ? arr.map(mk) : mk(arr[0], 0);
+  });
+  const reactor = new THREE.Mesh(new THREE.CircleGeometry(.07, 24), new THREE.MeshBasicMaterial({ color: 0x4fe6ff, toneMapped: false }));
+  reactor.position.set(0, 1.35, 0.2); o.parent; s.add(o); window.__ok = n;
+  const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .1, 50); cam.position.set(2.6, 1.5, 3.8); cam.lookAt(0, .95, 0);
+  const t0 = performance.now();
+  const loop = () => { o.rotation.y = 0.6 + (performance.now() - t0) * 0.0004; r.render(s, cam); requestAnimationFrame(loop); }; loop();
+  window.__ready = true;
+}, undefined, (e) => { document.title = 'ERR ' + e; window.__err = String(e); });
+</script></body></html>
