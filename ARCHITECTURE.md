@@ -165,7 +165,10 @@ Night Hunt, fase 2: `NhWorld` ganhou heróis, mapas, armas e passivos novos, evo
 - **Interações entre pessoas (specs 090 e 091):** o motor base (`ColorRoomEngine`) tem lista de tirados (`kick` em qualquer fase), `transferHost`, avisos de sala (`takeNotices`), espectadores (`joinSpectator`, fora do limite de jogadores; `snapshot.spectators` e `spectating`), menções no chat (`mentions`) e a mensagem `typing`; `GolfRoom` e as outras salas herdam. `invites` em lote e os metadados da sala (`game`, `members`, `max`) alimentam o convite. Web: `PlayerCard`, `PeopleList`, `WhyDialog` (`lib/social.ts`), `FriendCallSheets`, `SpectatorRoom`, `RoomPodium` e `RoomGuestPopup` (fim de partida), `lib/recent-players.ts`; perfil em `components/profile/*` com os dados em `user_prefs.data.profile` (`friends/profile.ts` aplica a privacidade).
 - **Operação (spec 092):** `GET /meta` (`commit`, `features`; o site usa `useServerFeature`). CI em `.github/workflows/ci.yml`. Fox GP Arcade: `GpWorld.leadWeight` (peso da liderança, `GP_LEAD_*`, regra da sala `leadWeight`). Erros de entrada: `CODIGO|mensagem` (`lib/room-errors.ts`) e `errorCode` dentro da sala. Push: só na branch `feat/notification`.
 
-## Arena de Heróis (spec 093)
+## Arena de Heróis (spec 093, 094)
+
+Spec 094: `maps.ts` (5 mapas, mesma lista de caixas para colisão e desenho), `modes.ts` (5 modos e regras), `sim.ts` (`HaNetSim`: times, Ultimate, status, passivas, rodadas, zona, horda), quadro `HaFrameMsg` com linha de jogador de 22 campos e `m` (estado do modo). No web, `MapScenery.ts` desenha o mapa e reage ao estado do modo.
+
 
 Luta de super-heróis em terceira pessoa, online primeiro. Núcleo puro em `packages/games/src/heroarena`, exposto como `@nocap/games/heroarena` (subcaminho próprio, com `typesVersions` porque a API usa `moduleResolution: node`), para o WebAssembly do Rapier não entrar no pacote dos outros jogos.
 

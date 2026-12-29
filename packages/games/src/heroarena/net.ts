@@ -1,4 +1,4 @@
-import { HaNetSim, type HaCombatView, type HaFrame, type HaModeView } from './sim';
+import { HaNetSim, type HaModeView } from './sim';
 import type { HaPlayerState, HaInput, HaWorld } from './world';
 
 export { HaNetSim, HA_QUEUE_MAX, HA_CREDIT_MAX, HA_HOLD_TICKS } from './sim';

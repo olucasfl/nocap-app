@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { haKit, haMode, HA_DUMMIES, HA_ROUNDS, type HaModeView } from '@nocap/games/heroarena';
 import { ALL_HEROES, heroInfoOf } from './heroInfo';
-import { kitOfSlot, HERO_KINDS } from './HeroGear';
+import { HERO_KINDS } from './HeroGear';
 import { useHeroSettings } from './settings';
 import { heroPortrait } from './HangarStage';
 import { heroKindOf } from './HeroGear';
@@ -130,7 +130,7 @@ function ModeBar({ data, names, killLimit, modeId, mySlot }: { data: HudData; na
         <div className="side" style={{ ['--c' as string]: tc(0) }}><b>{r.w[0]}</b><span>AZUL</span></div>
         <div className="mid">
           <span className="lab">{r.ph === 1 ? 'Fim da rodada' : r.ph === 2 ? 'MORTE SÚBITA' : `Rodada ${r.n} de 5`}</span>
-          <b className={`time${r.ph === 2 ? ' hot' : ''}`}>{r.ph === 2 ? 'ZONA FECHANDO' : clock(Math.ceil(data.left / 60))}</b>
+          <b className={`time${r.ph === 2 ? ' hot' : ''}`}>{r.ph === 2 ? 'ZONA FECHANDO' : clock(data.left)}</b>
           <span className="sub">Vença {HA_ROUNDS.wins} rodadas</span>
         </div>
         <div className="side" style={{ ['--c' as string]: tc(1) }}><b>{r.w[1]}</b><span>VERMELHO</span></div>
@@ -151,7 +151,7 @@ function ModeBar({ data, names, killLimit, modeId, mySlot }: { data: HudData; na
           <span style={{ ['--c' as string]: tc(1) }}><b>{Math.floor(h.p[1])}%</b></span>
         </div>
         <span className={`state${h.ot || h.contested ? ' hot' : ''}`}>{state} · {h.n[0]} x {h.n[1]}</span>
-        {data.left >= 0 && <span className="sub">Tempo {clock(Math.ceil(data.left / 60))}</span>}
+        {data.left >= 0 && <span className="sub">Tempo {clock(data.left)}</span>}
       </div>
     );
   }
@@ -189,7 +189,7 @@ function ModeBar({ data, names, killLimit, modeId, mySlot }: { data: HudData; na
         <div className="lead">
           {top.map((r) => <span key={r.slot} className={r.slot === mySlot ? 'me' : ''}>{names.get(r.slot) ?? heroInfoOf(r.slot).name} <b>{r.kills}</b></span>)}
         </div>
-        {data.left >= 0 && <b className="time">{clock(Math.ceil(data.left / 60))}</b>}
+        {data.left >= 0 && <b className="time">{clock(data.left)}</b>}
       </div>
     </div>
   );

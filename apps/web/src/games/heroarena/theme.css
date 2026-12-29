@@ -534,3 +534,5 @@
 @media (prefers-reduced-motion: reduce) { .hx-shine { animation: none; opacity: 0; } }
 .hx-opt.withmap { grid-template-columns: 1fr; }
 .hx-opt.withmap .hx-mapbadge { width: 100%; aspect-ratio: 21 / 7; grid-row: auto; }
+.hx-mode .mid { display: grid; justify-items: center; gap: 4px; }
+.hx-ult .n { bottom: -15px; }
