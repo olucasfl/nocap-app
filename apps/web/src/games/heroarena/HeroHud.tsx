@@ -226,7 +226,8 @@ export function HeroHud({ mySlot, code, names, data, perf, touch, showBoard, onM
 
   const board = [...data.board].filter((r) => (r.st & 48) === 0).sort((a, b) => b.kills - a.kills || a.slot - b.slot);
   const casting = data.act === 4 || data.act === 5 || data.act === 6 || data.act === 7;
-  const status = [(data.st & 2) ? 'PRESO' : '', (data.st & 1) ? 'LENTO' : '', (data.st & 4) ? 'ACELERADO' : ''].filter(Boolean);
+  const status = [(data.st & 2) ? 'PRESO' : '', (data.st & 1) ? 'LENTO' : '', (data.st & 4) ? 'ACELERADO' : '', ((data.st >> 8) & 3) > 0 ? `CARGA ${(data.st >> 8) & 3}/3` : ''].filter(Boolean);
+  const sense = (data.st & 128) !== 0;
   const mode = haMode(modeId);
   const horde = !!data.mode?.wv;
   const teamName = (t: number) => (t === 0 ? 'Time azul' : 'Time vermelho');
@@ -235,6 +236,8 @@ export function HeroHud({ mySlot, code, names, data, perf, touch, showBoard, onM
     <div className={`hx-hud${touch ? ' touch' : ''}`} style={{ ['--c' as string]: info.color, ['--hs' as string]: st.hudScale, ['--ho' as string]: st.hudOpacity }}>
       <div className={`hx-hit${hit ? ' on' : ''}`} />
       {!dead && frac <= 0.3 && <div className="hx-low" />}
+      {!dead && <div className={`hx-sense${sense ? ' on' : ''}`} aria-hidden />}
+      {!dead && sense && <div className="hx-sense-txt" role="status">PERIGO ATRÁS</div>}
 
       <div className={`hx-plate${data.guard ? ' guard' : ''}`} style={teamCol ? { ['--team' as string]: teamCol } : undefined}>
         <div className="face" aria-hidden>{portrait ? <img src={portrait} alt="" /> : info.name.slice(0, 1)}</div>

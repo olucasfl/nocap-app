@@ -14,6 +14,7 @@ import { HeroModel, loadHeroModel, type HeroAsset } from './HeroModel';
 import { HERO_KINDS, heroGlowColor, heroKindOf, heroTrimColor, type HeroKind } from './HeroGear';
 import { decorateArena, makeMaterials, makeSky, worldUV } from './ArenaLook';
 import { MapScenery } from './MapScenery';
+import { HeroParticles } from './HeroParticles';
 
 /** Qualidade gráfica (spec 093, fase 3). Baixa roda em celular fraco; alta é para computador. */
 export type HeroQuality = 'baixa' | 'media' | 'alta';
@@ -57,6 +58,7 @@ export class HeroScene {
   private readonly props = new Map<number, THREE.Mesh>();
   private dress: { update: (t: number) => void } | null = null;
   private clock = 0;
+  private readonly particles = new HeroParticles();
   private shakeAmp = 0;
 
   /** Cenário do mapa (spec 094); sem mapa é a arena antiga do teste. */
@@ -75,6 +77,7 @@ export class HeroScene {
     // fim de tarde: o céu é uma esfera com degradê; a névoa tem a cor do horizonte para a cidade ao fundo sumir nela
     this.scene.background = new THREE.Color(0xb98a78);
     this.scene.fog = new THREE.Fog(0xb98a78, 70, 260);
+    this.scene.add(this.particles.points);
     const pm = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     pm.dispose();
@@ -232,6 +235,7 @@ export class HeroScene {
 
   resize(w: number, h: number): void {
     this.size = { w, h };
+    this.particles.setViewportHeight(h * this.renderer.getPixelRatio());
     this.renderer.setSize(w, h, false);
     this.composer?.setPixelRatio(this.renderer.getPixelRatio());
     this.composer?.setSize(w, h);
@@ -340,7 +344,44 @@ export class HeroScene {
     else if (kind === HA_FX.parry) { ball(a, 1.1, 0xffffff, 0.3); ring({ x: a.x, y: a.y - 1, z: a.z }, 2, 0xffffff, 0.35); }
   }
 
+  /** Partículas de GPU de cada poder (faíscas, fumaça, poeira, relâmpago): somam-se às malhas de `addFx`. */
+  private particleFx(kind: number, who: number, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): void {
+    const P = this.particles;
+    const glow = heroGlowColor(this.kindOf(who));
+    switch (kind) {
+      case HA_FX.beam: P.trail(a, b, 0.5, glow, 0.35, 0.16, 0.05, 0.2); P.burst(b, 14, 5, 0xffffff, 0.4, 0.14); break;
+      case HA_FX.unibeam: P.trail(a, b, 0.4, 0xbfe8ff, 0.5, 0.3, 0.2, 0.4); P.burst(b, 40, 9, 0x7fd8ff, 0.7, 0.2); break;
+      case HA_FX.missile: P.trail(a, b, 0.2, 0x8a8f99, 0.9, 0.34, 0.1, 0.7); P.trail(a, b, 0.25, 0xffb04a, 0.25, 0.18, 0.05, 0); P.burst(b, 22, 6, 0xffb04a, 0.5, 0.18); break;
+      case HA_FX.ricochet: for (const c of [0xff3040, 0xffffff, 0x3f7bff]) P.trail(a, b, 0.14, c, 0.55, 0.15, 0.09, 0.05); P.burst(b, 26, 8, 0xffffff, 0.45, 0.14); P.ringBurst(b, 1.6, 20, 0x7fb0ff, 0.35); break;
+      case HA_FX.hammer: P.trail(a, b, 0.18, 0x8fc8ff, 0.4, 0.18, 0.12, 0); P.bolt(a, b, 0xcfe8ff, 3); P.bolt({ x: b.x, y: b.y + 0.1, z: b.z }, a, 0x9fd0ff, 2, 0.5); P.burst(b, 30, 9, 0xbfe0ff, 0.5, 0.16); break;
+      case HA_FX.bolt: case HA_FX.arc: P.trail(a, b, 0.14, 0xcfe8ff, 0.3, 0.14, 0.3, 0); P.burst(b, 18, 7, 0xffffff, 0.35, 0.14); break;
+      case HA_FX.bifrost: {
+        // meteoro elétrico: raios do céu, explosão e rachaduras brilhantes no chão que ficam por alguns segundos
+        for (let i = 0; i < 6; i++) { const ox = (Math.random() - 0.5) * 9, oz = (Math.random() - 0.5) * 9; P.bolt({ x: b.x + ox * 0.6, y: b.y + 38, z: b.z + oz * 0.6 }, { x: b.x + ox * 0.3, y: b.y + 0.1, z: b.z + oz * 0.3 }, 0xcfe8ff, 2, 0.6, 0.3); }
+        P.burst(b, 90, 14, 0xffffff, 0.9, 0.26); P.ringBurst(b, 6, 48, 0x9fd8ff, 0.8);
+        for (let i = 0; i < 9; i++) {
+          const ang = (i / 9) * Math.PI * 2 + Math.random() * 0.3, r = 3 + Math.random() * 3;
+          P.trail({ x: b.x, y: b.y + 0.06, z: b.z }, { x: b.x + Math.cos(ang) * r, y: b.y + 0.06, z: b.z + Math.sin(ang) * r }, 0.22, 0xffd070, 3, 0.22, 0.05, 0);
+        }
+        break;
+      }
+      case HA_FX.shock: P.ringBurst(a, Math.max(2, b.x), 64, 0xdfeaff, 0.7); P.burst({ x: a.x, y: a.y + 0.3, z: a.z }, 24, 6, 0xffffff, 0.5); break;
+      case HA_FX.web:
+        if (Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < 0.2) {
+          // Ultimate: explosão radial de teia (linhas saindo do peito e anel no chão)
+          for (let i = 0; i < 18; i++) { const ang = (i / 18) * Math.PI * 2; P.trail(a, { x: a.x + Math.cos(ang) * 10, y: a.y - 0.6, z: a.z + Math.sin(ang) * 10 }, 0.3, 0xffffff, 0.9, 0.1, 0.02, 0); }
+          P.ringBurst({ x: a.x, y: a.y - 1, z: a.z }, 10, 70, 0xe6f4ff, 0.8);
+        } else { P.trail(a, b, 0.25, 0xffffff, 0.9, 0.12, 0.05, 0); P.burst(b, 20, 4, 0xffffff, 0.7, 0.1, 2); P.ringBurst({ x: b.x, y: b.y - 1, z: b.z }, 1.4, 20, 0xffffff, 0.6); }
+        break;
+      case HA_FX.trap: P.ringBurst(a, 2.2, 36, 0xffffff, 0.6); break;
+      case HA_FX.parry: P.burst(a, 36, 9, 0xbfe4ff, 0.5, 0.16); P.ringBurst({ x: a.x, y: a.y - 1, z: a.z }, 4, 40, 0xffffff, 0.5); break;
+      case HA_FX.ring: P.ringBurst({ x: a.x, y: a.y - 0.2, z: a.z }, Math.max(1, b.x), 28, glow, 0.45); break;
+      default: break;
+    }
+  }
+
   addFx(kind: number, who: number, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): void {
+    this.particleFx(kind, who, a, b);
     if (kind >= 6) { this.addExtraFx(kind, who, a, b); return; }
     const k = this.kindOf(who);
     const color = kind === HA_FX.pull ? heroTrimColor(k) : heroGlowColor(k);
@@ -440,7 +481,13 @@ export class HeroScene {
     this.camera.position.set(cam.pos.x + (Math.random() - 0.5) * k, cam.pos.y + (Math.random() - 0.5) * k, cam.pos.z + (Math.random() - 0.5) * k);
     this.camera.lookAt(cam.look.x, cam.look.y, cam.look.z);
     this.camera.updateMatrixWorld();
+    this.particles.update(dt);
     for (const [slot, h] of this.heroes) {
+      // propulsores da Armadura: jato azul nos pés enquanto voa, corre ou dá o dash
+      if (this.kindOf(slot) === 'armadura' && h.in.act !== HA_ACT.dead && (!h.in.grounded || h.in.speed > 2 || h.in.act === HA_ACT.castMove)) {
+        const p = h.rig.root.position;
+        for (const sx of [-0.14, 0.14]) this.particles.emit(p.x + sx, p.y + 0.12, p.z, (Math.random() - 0.5) * 0.6, -2.5 - Math.random() * 2, (Math.random() - 0.5) * 0.6, 0.32, 0.2, Math.random() < 0.3 ? 0xffffff : 0x4fb8ff, 0);
+      }
       h.rig.update(Math.min(dt, 0.05), h.in);
       h.rig.faceCamera(this.camera);
       if (h.hit > 0) {
@@ -469,6 +516,7 @@ export class HeroScene {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
     });
+    this.particles.dispose();
     this.scenery?.dispose();
     this.composer?.dispose();
     this.renderer.dispose();

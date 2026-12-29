@@ -3,6 +3,7 @@ import {
   type HaAct, type HaEvent, type HaFxKind,
 } from './combat';
 import { HaBot } from './bot';
+import { HA_BODY } from './constants';
 import { HA_DUMMIES, haMap, type HaMap } from './maps';
 import { HA_HILL, HA_HORDE, HA_ORB, HA_ROUNDS, type HaBotLevel, type HaMode } from './modes';
 import { HaWorld, type HaInput, type HaPlayerState, type HaSnapshot, type HaVec } from './world';
@@ -75,6 +76,16 @@ interface Slot {
   stackT: number;
   /** Socos dados (para o arco da Fúria da tempestade). */
   punches: number;
+  /** Carga estática do Estrondo (0 a 2): no 3º acerto o soco é eletrificado e solta o arco. */
+  charge: number;
+  /** Já usou o impulso aéreo (Armadura: dash aéreo; Tecelão: salto duplo) neste voo. */
+  airUsed: boolean;
+  /** Pulo estava apertado no tick anterior (para pegar só o toque novo). */
+  jumpHeld: boolean;
+  /** Sentido Aranha: ticks que o alerta fica ligado depois de perceber um ataque pelas costas. */
+  sense: number;
+  /** Ticks até a carga estática se dissipar. */
+  chargeT: number;
   /** Ticks do Unibeam que faltam e quando é o próximo pulso. */
   beamT: number;
   lastHurt: number;
@@ -96,7 +107,7 @@ interface Slot {
 export interface HaCombatView {
   hp: number; act: HaAct; kills: number; guard: boolean; cd: [number, number, number, number];
   ult: number; team: number; kit: number; shield: number; maxHp: number;
-  /** bit 0 lento, bit 1 preso, bit 2 acelerado, bit 3 Unibeam ligado, bit 4 boneco, bit 5 inimigo da horda, bit 6 chefe. */
+  /** bit 0 lento, bit 1 preso, bit 2 acelerado, bit 3 Unibeam ligado, bit 4 boneco, bit 5 inimigo da horda, bit 6 chefe, bit 7 Sentido Aranha (alerta), bits 8-9 carga estática do Estrondo. */
   st: number;
 }
 
@@ -249,7 +260,7 @@ export class HaNetSim {
       spawn: { ...feet }, spawnYaw: yaw, hp: maxHp, kills: 0, deaths: 0, cd: 0, hitIn: 0, act: HA_ACT.none, actLeft: 0, dead: 0,
       kit, maxHp, power: k.power * (o.powMul ?? 1), cdA: [0, 0, 0], cdS: 0, castSlot: -1, castIn: 0, guard: 0, guardTakes: 1,
       team, ult: train && !o.dummy ? HA_ULT.max : 0, shield: 0, slowT: 0, slowK: 1, stunT: 0, boostT: 0, parryT: 0, stacks: 0, stackT: 0,
-      punches: 0, beamT: 0, lastHurt: this.world.tick, lastAtt: -1, speedNow: k.speed,
+      punches: 0, charge: 0, airUsed: false, jumpHeld: false, sense: 0, chargeT: 0, beamT: 0, lastHurt: this.world.tick, lastAtt: -1, speedNow: k.speed,
       foe: !!o.foe, boss: !!o.boss, dummy: o.dummy ?? null, log: [], dmgTotal: 0, gone: 0,
     });
   }
@@ -296,7 +307,7 @@ export class HaNetSim {
     if (!s || !Number.isInteger(kit) || kit < 0 || kit > 3 || kit === s.kit) return;
     const k = haKit(kit);
     s.kit = kit; s.maxHp = k.hp; s.hp = k.hp; s.power = k.power; s.cdA = [0, 0, 0]; s.cdS = 0;
-    s.castIn = 0; s.castSlot = -1; s.beamT = 0; s.stunT = 0; s.slowT = 0; s.shield = 0; s.stacks = 0;
+    s.castIn = 0; s.castSlot = -1; s.beamT = 0; s.stunT = 0; s.slowT = 0; s.shield = 0; s.stacks = 0; s.charge = 0; s.chargeT = 0; s.airUsed = false; s.sense = 0;
     this.world.setSpeed(id, k.speed);
     s.speedNow = k.speed;
   }
@@ -379,9 +390,37 @@ export class HaNetSim {
     if (free && this.mode?.kind === 'training' && input.kit !== undefined && !s.dummy) this.setKit(id, input.kit);
     if (free && input.atk && s.cd === 0 && s.castIn === 0 && s.beamT === 0) this.startPunch(s);
     if (free && input.ab && s.castIn === 0 && s.hitIn === 0 && s.beamT === 0) this.startCast(s, input.ab - 1);
+    if (free) this.airMove(id, s, input);
+    s.jumpHeld = input.jump;
     if (s.owed > 0) { s.owed--; return; }
     // morto, preso e (durante o Unibeam) mirando: não anda; o aparelho prevê igual pelo bit de status do quadro
     this.world.movePlayer(id, free ? input : { ...input, mx: 0, mz: 0, jump: false });
+  }
+
+  /**
+   * Passivas de mobilidade: um toque novo no pulso, já no ar, vira o dash aéreo direcional da Armadura (Propulsão tática)
+   * ou o salto duplo acrobático do Tecelão. Uma vez por voo; tocar o chão recarrega.
+   */
+  private airMove(id: number, s: Slot, input: HaInput): void {
+    const st = this.world.playerState(id);
+    if (!st) return;
+    if (st.grounded) { s.airUsed = false; return; }
+    if (!input.jump || s.jumpHeld || s.airUsed || s.stunT > 0 || (s.kit !== 0 && s.kit !== 1)) return;
+    s.airUsed = true;
+    const at = { x: st.x, y: st.y + 0.2, z: st.z };
+    if (s.kit === 0) {
+      const sin = Math.sin(input.yaw), cos = Math.cos(input.yaw);
+      let mx = input.mx, mz = input.mz;
+      if (Math.hypot(mx, mz) < 0.1) { mx = 0; mz = 1; }
+      const n = Math.hypot(mx, mz);
+      mx /= n; mz /= n;
+      const wx = (mx * cos - mz * sin) * 12, wz = (-mx * sin - mz * cos) * 12;
+      this.world.knock(id, { x: wx - st.vx, y: Math.max(0, 1.5 - st.vy), z: wz - st.vz });
+      this.emit(HA_FX.ring, id, at, { x: 1.6, y: 0, z: 0 });
+    } else {
+      this.world.knock(id, { x: 0, y: HA_BODY.jump * 0.95 - st.vy, z: 0 });
+      this.emit(HA_FX.ring, id, at, { x: 1.2, y: 0, z: 0 });
+    }
   }
 
   private startPunch(s: Slot): void {
@@ -407,19 +446,25 @@ export class HaNetSim {
         const toi = this.world.rayCast(from, { x: dx / dist, y: dy / dist, z: dz / dist }, dist, id);
         if (toi !== null && toi < dist - 0.5) continue;
       }
-      this.hurt(id, s, tid, t, HA_COMBAT.punchDamage, { x: f.x * HA_COMBAT.punchKnock, y: HA_COMBAT.punchKnockUp, z: f.z * HA_COMBAT.punchKnock });
-      // Fúria da tempestade (Estrondo): o 3º soco solta um arco que salta entre os inimigos perto
-      if (s.kit === 3 && ++s.punches % 3 === 0) this.arc(id, s, tid, t, tgt);
+      // Condutor de tempestade (Estrondo): cada acerto carrega o martelo; no 3º o soco vem eletrificado (+30%) e solta o arco
+      const charged = s.kit === 3 && s.charge >= 2;
+      const dmg = charged ? Math.round(HA_COMBAT.punchDamage * 1.3) : HA_COMBAT.punchDamage;
+      this.hurt(id, s, tid, t, dmg, { x: f.x * HA_COMBAT.punchKnock, y: HA_COMBAT.punchKnockUp, z: f.z * HA_COMBAT.punchKnock });
+      if (s.kit === 3) {
+        s.punches++;
+        if (charged) { s.charge = 0; this.arc(id, s, tid, t, tgt, 3); } else s.charge++;
+        s.chargeT = 360;
+      }
       return;
     }
   }
 
   /** Arco elétrico: do alvo para até 2 inimigos a 6 m dele. */
-  private arc(id: number, s: Slot, fromId: number, from: Slot, at: HaPlayerState): void {
+  private arc(id: number, s: Slot, fromId: number, from: Slot, at: HaPlayerState, jumps = 2): void {
     void from;
     let prev = { x: at.x, y: at.y + HA_CHEST_Y, z: at.z };
     const hit = new Set<number>([fromId]);
-    for (let n = 0; n < 2; n++) {
+    for (let n = 0; n < jumps; n++) {
       let best: { tid: number; t: Slot; st: HaPlayerState; d: number } | null = null;
       for (const o of this.others(id)) {
         if (hit.has(o.tid)) continue;
@@ -451,6 +496,14 @@ export class HaNetSim {
       const tp = this.world.playerState(tid);
       if (tp) this.emit(HA_FX.parry, tid, { x: tp.x, y: tp.y + HA_CHEST_Y, z: tp.z }, { x: tp.x, y: tp.y + HA_CHEST_Y, z: tp.z });
       this.rawDamage(tid, t, attId, att, back);
+      // Defesa inabalável (Bastião): o aparo solta uma onda de choque que empurra quem está perto
+      if (tp) {
+        this.emit(HA_FX.shock, tid, { x: tp.x, y: tp.y + 0.1, z: tp.z }, { x: 5, y: 0, z: 0 });
+        for (const o of this.others(tid)) {
+          const dx = o.st.x - tp.x, dz = o.st.z - tp.z, d = Math.hypot(dx, dz);
+          if (d < 5 && d > 0.01) this.world.knock(o.tid, { x: (dx / d) * 9, y: 3, z: (dz / d) * 9 });
+        }
+      }
       return;
     }
     this.world.knock(tid, push);
@@ -843,6 +896,35 @@ export class HaNetSim {
     if (s.dummy?.kind === 'tank') s.shield = 800;
   }
 
+  /** Passivas que rodam todo tick: Propulsão tática (Armadura) e Sentido Aranha (Tecelão). */
+  private passiveTick(id: number, s: Slot): void {
+    if (s.dead > 0) { s.sense = 0; return; }
+    if (s.kit === 0) {
+      // no ar a energia recarrega bem mais rápido: um tick extra de recarga a cada 5 (cerca de 60% a mais)
+      if (this.world.tick % 5 < 3) {
+        const st = this.world.playerState(id);
+        if (st && !st.grounded) {
+          if (s.cdA[0] > 0) s.cdA[0]--;
+          if (s.cdA[1] > 0) s.cdA[1]--;
+          if (s.cdA[2] > 0) s.cdA[2]--;
+          if (s.cdS > 0) s.cdS--;
+        }
+      }
+    } else if (s.kit === 1) {
+      if (s.sense > 0) s.sense--;
+      const me = this.world.playerState(id);
+      if (me && this.world.tick % 3 === 0) {
+        const f = haForward(me.yaw);
+        for (const o of this.others(id)) {
+          if (o.t.hitIn === 0 && o.t.castIn === 0 && o.t.beamT === 0) continue;
+          const dx = o.st.x - me.x, dz = o.st.z - me.z, d = Math.hypot(dx, dz);
+          if (d > 16 || d < 0.01) continue;
+          if ((f.x * dx + f.z * dz) / d < -0.2) s.sense = 30; // quem ataca está atrás
+        }
+      }
+    }
+  }
+
   private combatTick(id: number, s: Slot): void {
     const tick = this.world.tick;
     if (s.cd > 0) s.cd--;
@@ -852,6 +934,8 @@ export class HaNetSim {
     if (s.cdS > 0) s.cdS--;
     if (s.guard > 0) s.guard--;
     if (s.parryT > 0) s.parryT--;
+    if (s.chargeT > 0 && --s.chargeT === 0) s.charge = 0;
+    this.passiveTick(id, s);
     if (s.stunT > 0 && --s.stunT === 0 && s.act === HA_ACT.stun) s.act = HA_ACT.none;
     if (s.slowT > 0) s.slowT--;
     if (s.boostT > 0) s.boostT--;
@@ -1163,7 +1247,7 @@ export class HaNetSim {
     for (const [id, s] of this.slots) acks[id] = s.ack + s.owed;
     const combat: Record<number, HaCombatView> = {};
     for (const [id, s] of this.slots) {
-      const st = (s.slowT > 0 ? 1 : 0) | (s.stunT > 0 ? 2 : 0) | (s.boostT > 0 ? 4 : 0) | (s.beamT > 0 ? 8 : 0) | (s.dummy ? 16 : 0) | (s.foe ? 32 : 0) | (s.boss ? 64 : 0);
+      const st = (s.slowT > 0 ? 1 : 0) | (s.stunT > 0 ? 2 : 0) | (s.boostT > 0 ? 4 : 0) | (s.beamT > 0 ? 8 : 0) | (s.dummy ? 16 : 0) | (s.foe ? 32 : 0) | (s.boss ? 64 : 0) | (s.sense > 0 ? 128 : 0) | (Math.min(3, s.charge) << 8);
       combat[id] = {
         hp: s.hp, act: s.act, kills: s.kills, guard: s.guard > 0, cd: [s.cdA[0], s.cdA[1], s.cdA[2], s.cdS],
         ult: Math.floor(s.ult), team: s.team, kit: s.kit, shield: Math.round(s.shield), maxHp: s.maxHp, st,

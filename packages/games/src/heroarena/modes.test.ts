@@ -222,6 +222,101 @@ describe('status, passivas e times', () => {
     expect(net.frame().events.some((e) => e.kind === 11)).toBe(true);
   });
 
+  it('Propulsão tática (Armadura): toque novo no pulo, já no ar, dispara o dash aéreo uma vez por voo', () => {
+    const net = new HaNetSim(new HaWorld());
+    net.world.addStaticBox({ x: 0, y: -0.5, z: 0 }, { x: 80, y: 0.5, z: 80 });
+    net.join(1, { x: 0, y: 3, z: 0 }, 0, 0, 0);
+    run(net, 5); // ainda no ar
+    const before = net.world.playerState(1)!;
+    expect(before.grounded).toBe(false);
+    net.pushInput(1, inp({ seq: 1, jump: false, mz: 1 }));
+    run(net, 1);
+    net.pushInput(1, inp({ seq: 2, jump: true, mz: 1 }));
+    run(net, 4);
+    const after = net.world.playerState(1)!;
+    expect(Math.hypot(after.vx, after.vz)).toBeGreaterThan(8); // virou impulso horizontal para a frente (-Z)
+    expect(after.vz).toBeLessThan(-8);
+    // segundo toque no mesmo voo não faz nada
+    net.pushInput(1, inp({ seq: 3, jump: false, mz: 1 }));
+    run(net, 1);
+    const vzMid = net.world.playerState(1)!.vz;
+    net.pushInput(1, inp({ seq: 4, jump: true, mz: 1 }));
+    run(net, 1);
+    expect(net.world.playerState(1)!.vz).toBeGreaterThanOrEqual(vzMid - 1);
+  });
+
+  it('Propulsão tática: no ar a Armadura recarrega os poderes mais rápido do que no chão', () => {
+    const cdAfter = (y: number) => {
+      const net = new HaNetSim(new HaWorld());
+      net.world.addStaticBox({ x: 0, y: -0.5, z: 0 }, { x: 80, y: 0.5, z: 80 });
+      net.join(1, { x: 0, y, z: 0 }, 0, 0, 0);
+      net.join(2, { x: 0, y: 0.05, z: -6 }, 0, 2, 1);
+      run(net, 3);
+      net.pushInput(1, inp({ seq: 1, ab: 1 }));
+      run(net, 20);
+      const c0 = view(net, 1).cd[0];
+      run(net, 30);
+      return c0 - view(net, 1).cd[0];
+    };
+    expect(cdAfter(40)).toBeGreaterThan(cdAfter(0.05)); // caindo de 40 m: fica no ar os 30 ticks medidos
+  });
+
+  it('Salto duplo (Tecelão): um segundo toque no ar impulsiona para cima, uma vez por voo', () => {
+    const net = new HaNetSim(new HaWorld());
+    net.world.addStaticBox({ x: 0, y: -0.5, z: 0 }, { x: 80, y: 0.5, z: 80 });
+    net.join(1, { x: 0, y: 30, z: 0 }, 0, 1, 0);
+    run(net, 40); // pegando velocidade de queda
+    expect(net.world.playerState(1)!.vy).toBeLessThan(-5);
+    net.pushInput(1, inp({ seq: 1, jump: false }));
+    run(net, 1);
+    net.pushInput(1, inp({ seq: 2, jump: true }));
+    run(net, 2);
+    expect(net.world.playerState(1)!.vy).toBeGreaterThan(5);
+  });
+
+  it('Sentido Aranha (Tecelão): alerta quando um inimigo ataca pelas costas', () => {
+    const net = new HaNetSim(new HaWorld());
+    net.world.addStaticBox({ x: 0, y: -0.5, z: 0 }, { x: 80, y: 0.5, z: 80 });
+    net.join(1, { x: 0, y: 0.05, z: 0 }, 0, 1, 0); // olha para -Z
+    net.join(2, { x: 0, y: 0.05, z: 5 }, 0, 0, 1); // inimigo atrás (+Z), olhando para -Z
+    run(net, 30);
+    expect(view(net, 1).st & 128).toBe(0);
+    net.pushInput(2, inp({ seq: 1, ab: 1, yaw: Math.PI }));
+    let saw = false;
+    for (let i = 0; i < 20; i++) { net.tick(); if (view(net, 1).st & 128) saw = true; }
+    expect(saw).toBe(true);
+  });
+
+  it('Condutor de tempestade (Estrondo): a carga sobe a cada acerto, o 3º soco é eletrificado', () => {
+    const net = new HaNetSim(new HaWorld());
+    net.world.addStaticBox({ x: 0, y: -0.5, z: 0 }, { x: 80, y: 0.5, z: 80 });
+    net.join(1, { x: 0, y: 0.05, z: 0 }, 0, 3, 0);
+    net.join(2, { x: 0, y: 0.05, z: -1 }, Math.PI, 2, 1);
+    run(net, 30);
+    const reset = () => net.world.setPlayerState(2, { x: 0, y: 0.05, z: -1, vx: 0, vy: 0, vz: 0, yaw: Math.PI, grounded: true });
+    const dmg: number[] = [];
+    for (let n = 0; n < 3; n++) {
+      const hp0 = view(net, 2).hp + view(net, 2).shield;
+      net.pushInput(1, inp({ seq: n + 1, atk: true })); run(net, 40);
+      dmg.push(hp0 - (view(net, 2).hp + view(net, 2).shield));
+      if (n < 2) expect((view(net, 1).st >> 8) & 3).toBe(n + 1);
+      reset();
+    }
+    expect(dmg[2]!).toBeGreaterThan(dmg[0]!); // +30% no soco carregado
+    expect((view(net, 1).st >> 8) & 3).toBe(0); // descarregou
+  });
+
+  it('Defesa inabalável (Bastião): aparar solta uma onda de choque que empurra quem está perto', () => {
+    const net = pair(2, 0, 1.2);
+    net.join(3, { x: 2.5, y: 0.05, z: 0 }, Math.PI, 0, 1);
+    net.pushInput(1, inp({ seq: 1, ab: 2 }));
+    run(net, 6);
+    net.pushInput(2, inp({ seq: 1, atk: true, yaw: Math.PI }));
+    run(net, 14);
+    expect(net.frame().events.some((e) => e.kind === 9)).toBe(true); // choque
+    expect(Math.hypot(net.world.playerState(3)!.vx, net.world.playerState(3)!.vz)).toBeGreaterThan(0.5);
+  });
+
   it('Balanço de teia (Tecelão) prende no ponto alto do mapa e sobe', () => {
     const { w, net } = match('ffa', [{ kit: 1 }, { kit: 0 }]);
     const m = haMap('cruzamento');

@@ -78,6 +78,9 @@ const tmpV = new THREE.Vector3();
 /** Escala o arquivo para a altura do jogo, pinta por região e grava o espaço do corpo na pose de ligação. */
 export function prepareSkin(root: THREE.Object3D, kind: HeroKind, height: number, width: number): SkinInfo {
   // o robô tem cabeça enorme (alvo fácil demais): encolhe a cabeça antes de medir o corpo
+  // cabeças um pouco achatadas no eixo Y: tiram o aspecto alongado e equilibram com os ombros
+  const headBone = kind === 'bastiao' || kind === 'estrondo' ? root.getObjectByName('Head') : null;
+  if (headBone) headBone.scale.y *= 0.9;
   root.updateMatrixWorld(true);
   let box = new THREE.Box3().setFromObject(root, true);
   const s = height / Math.max(1e-6, box.max.y - box.min.y);
@@ -450,7 +453,8 @@ export function dressProps(kind: HeroKind, model: THREE.Object3D, c: PropCtx): P
       if (sn) { const q = hh(sn); put(ell(q.cx, q.cy, q.cz, q.w / 2 + 0.02, q.d / 2 + 0.02, q.h * 0.8, GOLD, { metalness: 0.92, roughness: 0.22 }), c.lowerLeg[s]); }
       if (bt) {
         const q = hh(bt);
-        blk(q.w * 1.15, q.h * 0.8, q.d * 1.1, q.cx, bt.min.y + q.h * 0.42, q.cz, RED, c.lowerLeg[s]);
+        blk(q.w * 1.12, q.h * 0.8, q.d * 0.72, q.cx, bt.min.y + q.h * 0.42, q.cz - q.d * 0.08, RED, c.lowerLeg[s]);
+        blk(q.w * 1.0, q.h * 0.4, q.d * 0.28, q.cx, bt.min.y + q.h * 0.26, q.cz + q.d * 0.34, RED, c.lowerLeg[s], 0.55); // ponta chanfrada
         const lw = lows['shin' + (s === 'L' ? '-' : '+')];
         flame(V(q.cx, bt.min.y + 0.005, lw ? lw.z : q.cz), 0.06, 0.45, c.lowerLeg[s]);
       }
@@ -465,11 +469,11 @@ export function dressProps(kind: HeroKind, model: THREE.Object3D, c: PropCtx): P
       const hb = side('hand', s); if (!hb) continue;
       const f = hh(hb); const sgn = s === 'L' ? 1 : -1;
       const w = new THREE.Group();
-      const body = cyl(0.04, 0.045, 0.1, 0xc7cfdc, { metalness: 0.9, roughness: 0.25 }); body.rotation.z = Math.PI / 2; w.add(body);
-      const nozzle = cyl(0.012, 0.02, 0.05, 0x2a303b); nozzle.rotation.x = Math.PI / 2; nozzle.position.z = 0.06; w.add(nozzle);
-      const btn = new THREE.Mesh(G(new THREE.SphereGeometry(0.012, 8, 6)), M(glowMat(0xff3030))); btn.position.y = 0.035; w.add(btn);
-      const strap = cyl(0.043, 0.043, 0.03, 0x111111, { metalness: 0 }); strap.rotation.z = Math.PI / 2; strap.position.x = -sgn * 0.06; w.add(strap);
-      w.position.set(f.cx - sgn * Math.max(0.09, f.w * 0.4), f.cy, f.cz);
+      const body = cyl(0.026, 0.029, 0.08, 0xc7cfdc, { metalness: 0.9, roughness: 0.25 }); body.rotation.z = Math.PI / 2; w.add(body);
+      const nozzle = cyl(0.008, 0.013, 0.04, 0x2a303b); nozzle.rotation.x = Math.PI / 2; nozzle.position.z = 0.048; w.add(nozzle);
+      const btn = new THREE.Mesh(G(new THREE.SphereGeometry(0.008, 8, 6)), M(glowMat(0xff3030))); btn.position.y = 0.024; w.add(btn);
+      const strap = cyl(0.029, 0.029, 0.025, 0x111111, { metalness: 0 }); strap.rotation.z = Math.PI / 2; strap.position.x = -sgn * 0.045; w.add(strap);
+      w.position.set(f.cx - sgn * Math.max(0.05, f.w * 0.3), f.cy, f.cz);
       put(w, c.lowerArm[s]);
     }
     for (const s of ['L', 'R'] as const) { const b = side('boot', s); if (!b) continue; const q = hh(b); put(ell(q.cx, b.max.y - 0.04, q.cz, q.w / 2 + 0.012, q.d / 2 + 0.012, 0.06, 0x0e2370, { metalness: 0.1, roughness: 0.5 }), c.lowerLeg[s]); }
@@ -494,11 +498,11 @@ export function dressProps(kind: HeroKind, model: THREE.Object3D, c: PropCtx): P
         put(along(mid.clone().lerp(a, 0.6), mid.clone().lerp(b, 0.5), 0.052, leatherMat(1)), c.lowerArm[s]);
         put(along(a.clone(), a.clone().lerp(b, 0.1), 0.065, M(mat(0x3b2210, { metalness: 0.05 }))), c.lowerArm[s]);
       }
-      const lw = lows['shin' + (s === 'L' ? '-' : '+')];
-      if (lw) {
-        const rr = 0.075; const y0 = lw.y - 0.02;
-        put(ell(lw.x, y0 + 0.12, lw.z, rr, rr, 0.24, 0x4a2a14, { metalness: 0.05, roughness: 0.55 }), c.lowerLeg[s]);
-        put(ell(lw.x, y0 + 0.24, lw.z, rr + 0.004, rr + 0.004, 0.022, 0xcfd3dc, { metalness: 0.9 }), c.lowerLeg[s]);
+      const sb = side('shin', s);
+      if (sb) {
+        const q = hh(sb); const rr = Math.max(q.w, q.d) / 2 + 0.012; const y0 = sb.min.y;
+        put(ell(q.cx, y0 + 0.1, q.cz, rr, rr, 0.2, 0x4a2a14, { metalness: 0.05, roughness: 0.55 }), c.lowerLeg[s]);
+        put(ell(q.cx, y0 + 0.2, q.cz, rr + 0.004, rr + 0.004, 0.02, 0xcfd3dc, { metalness: 0.9 }), c.lowerLeg[s]);
       }
       const th = side('thigh', s), sh = side('shin', s);
       if (th && sh) { const q = hh(th); const pad = new THREE.Mesh(G(new THREE.SphereGeometry(0.05, 16, 10)), M(mat(0x0f2468, { metalness: 0.15, roughness: 0.45 }))); pad.scale.set(1, 1.1, 0.5); pad.position.set(q.cx, (th.min.y + sh.max.y) / 2, q.cz + q.d / 2 + 0.01); put(pad, c.lowerLeg[s]); }

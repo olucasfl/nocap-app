@@ -115,7 +115,7 @@ export const HA_KIT_NAMES = ['Armadura', 'Tecelão', 'Bastião', 'Estrondo'] as 
 export const HA_KITS: HaKit[] = [
   {
     id: 'armadura', role: 'ATIRADOR', title: 'Artilheiro aéreo', hp: 100, speed: 1, power: 1,
-    passive: 'Sobrecarga do reator: cada poder que acerta aumenta o dano dos repulsores em 8%, até 3 vezes.',
+    passive: 'Propulsão tática: toque no pulo já no ar para um dash aéreo direcional, e no ar os poderes recarregam bem mais rápido. Sobrecarga do reator: cada poder que acerta dá +8% de dano, até 3 vezes.',
     abilities: [
       ab({ kind: 'blast', name: 'Rajada repulsora', cd: 150, windup: 12, damage: 20, range: 22, radius: 0.55, knock: 9, knockUp: 3, desc: 'Disparo veloz em linha reta.' }),
       ab({ kind: 'guard', name: 'Escudo de energia', cd: 300, windup: 4, duration: 110, takes: 0.5, desc: 'Reduz pela metade o dano que chega.' }),
@@ -126,7 +126,7 @@ export const HA_KITS: HaKit[] = [
   },
   {
     id: 'tecelao', role: 'CAÇADOR', title: 'Assassino de mobilidade', hp: 80, speed: 1.25, power: 1.25,
-    passive: 'Sentido de perigo: depois de usar o balanço ganha +15% de velocidade por 2 s.',
+    passive: 'Sentido Aranha: alerta na tela quando alguém ataca pelas suas costas; salto duplo acrobático no ar; depois do balanço ganha +15% de velocidade por 2 s.',
     abilities: [
       ab({ kind: 'pull', name: 'Teia', cd: 180, windup: 10, damage: 8, range: 15, radius: 0.6, knock: 15, knockUp: 3, slow: 90, desc: 'Teia que puxa e deixa o alvo lento. No ar vira chute mergulhado em área.' }),
       ab({ kind: 'evade', name: 'Esquiva', cd: 240, windup: 2, duration: 36, takes: 0, knock: 9, knockUp: 3, desc: 'Pula para trás e fica intocável.' }),
@@ -137,7 +137,7 @@ export const HA_KITS: HaKit[] = [
   },
   {
     id: 'bastiao', role: 'TANQUE', title: 'Vanguarda tática', hp: 170, speed: 0.85, power: 0.9,
-    passive: 'Liderança inabalável: leva 15% menos dano de frente e regenera escudo fora de combate.',
+    passive: 'Defesa inabalável: leva 15% menos dano de frente e regenera escudo fora de combate; aparar um golpe solta uma onda de choque que empurra quem está perto.',
     abilities: [
       ab({ kind: 'slam', name: 'Impacto de escudo', cd: 240, windup: 14, damage: 16, radius: 3.4, knock: 10, knockUp: 6, desc: 'Golpe no chão que empurra quem está em volta.' }),
       ab({ kind: 'guard', name: 'Postura defensiva', cd: 360, windup: 4, duration: 150, takes: 0.3, parry: 24, desc: 'Ergue o escudo; nos primeiros 0,4 s reflete o golpe de volta.' }),
@@ -148,7 +148,7 @@ export const HA_KITS: HaKit[] = [
   },
   {
     id: 'estrondo', role: 'TROVÃO', title: 'Bruiser de controle de área', hp: 125, speed: 0.92, power: 1.35,
-    passive: 'Fúria da tempestade: a cada 3 socos solta um arco elétrico que salta entre os inimigos perto.',
+    passive: 'Condutor de tempestade: cada soco que acerta carrega o martelo; no 3º o soco vem eletrificado (+30%) e solta um arco em cadeia entre até 3 inimigos.',
     abilities: [
       ab({ kind: 'thunder', name: 'Trovão', cd: 240, windup: 18, damage: 24, range: 7, radius: 3, knock: 4, knockUp: 9, stun: 24, desc: 'Raio que cai logo à frente.' }),
       ab({ kind: 'slam', name: 'Campo eletromagnético', cd: 300, windup: 8, damage: 6, radius: 4, knock: 14, knockUp: 4, duration: 60, takes: 0.6, slow: 60, desc: 'Cúpula elétrica que empurra, freia e protege.' }),
