@@ -450,7 +450,8 @@ describe('classes e poderes do kit', () => {
     const s = arena(0);
     const z0 = s.world.playerState(2)!.z;
     cast(s, 1);
-    expect(view(s, 2).hp).toBe(HA_KITS[2]!.hp - Math.round(K(0, 0).damage * HA_KITS[0]!.power));
+    // o Bastião leva 15% menos dano de frente (passiva Liderança inabalável)
+    expect(view(s, 2).hp).toBe(HA_KITS[2]!.hp - Math.round(K(0, 0).damage * HA_KITS[0]!.power * 0.85));
     expect(s.world.playerState(2)!.z).toBeLessThan(z0 - 0.1);
     expect(s.frame().events.some((e) => e.kind === HA_FX.beam)).toBe(true);
     expect(view(s, 1).act).toBe(HA_ACT.cast);
@@ -508,7 +509,8 @@ describe('classes e poderes do kit', () => {
     for (let i = 0; i < 25; i++) s.tick();
     const gap1 = Math.abs(s.world.playerState(2)!.z - s.world.playerState(1)!.z);
     expect(gap1).toBeLessThan(gap0 - 2);
-    expect(view(s, 2).hp).toBe(HA_KITS[2]!.hp - Math.round(K(1, 0).damage * HA_KITS[1]!.power));
+    expect(view(s, 2).hp).toBe(HA_KITS[2]!.hp - Math.round(K(1, 0).damage * HA_KITS[1]!.power * 0.85));
+    expect(view(s, 2).st & 1).toBe(1); // a teia deixa o alvo lento
     expect(s.frame().events.some((e) => e.kind === HA_FX.pull)).toBe(true);
   });
 
@@ -547,9 +549,11 @@ describe('classes e poderes do kit', () => {
     const s = arena(2, 1.2, 0);
     cast(s, 2);
     expect(view(s, 1).guard).toBe(true);
+    // passada a janela de aparar (0,4 s) o golpe entra reduzido; dentro dela volta para quem bateu (teste abaixo)
+    for (let i = 0; i < K(2, 1).parry + 2; i++) s.tick();
     s.pushInput(2, inp({ atk: true, yaw: Math.PI }));
     for (let i = 0; i < HA_COMBAT.punchWindup + 3; i++) s.tick();
-    expect(HA_KITS[2]!.hp - view(s, 1).hp).toBe(Math.round(HA_COMBAT.punchDamage * HA_KITS[0]!.power * K(2, 1).takes));
+    expect(HA_KITS[2]!.hp - view(s, 1).hp).toBe(Math.round(HA_COMBAT.punchDamage * HA_KITS[0]!.power * K(2, 1).takes * 0.85));
     for (let i = 0; i < K(2, 1).duration; i++) s.tick();
     expect(view(s, 1).guard).toBe(false);
   });
@@ -610,7 +614,7 @@ describe('classes e poderes do kit', () => {
     const s = arena(0);
     s.pushInput(1, inp({ ab: 1 }));
     for (let i = 0; i < 60; i++) s.tick();
-    expect(view(s, 2).hp).toBe(HA_KITS[2]!.hp - Math.round(K(0, 0).damage * HA_KITS[0]!.power));
+    expect(view(s, 2).hp).toBe(HA_KITS[2]!.hp - Math.round(K(0, 0).damage * HA_KITS[0]!.power * 0.85));
   });
 
   it('ao nascer de novo volta com a vida cheia da classe e sem recarga', () => {

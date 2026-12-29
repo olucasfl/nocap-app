@@ -4,7 +4,7 @@ import { HA_SPAWNS, HaNetSim, HaWorld, haFrameMsg, haInit, haLoadArena, haMode, 
 beforeAll(async () => { await haInit(); });
 
 /** Uma arena com `n` bots (kit e nível por vaga) e o modo pedido. */
-function arena(bots: Array<[kit: number, level: HaBotLevel]>, mode = 'treino') {
+function arena(bots: Array<[kit: number, level: HaBotLevel]>, mode = 'livre') {
   const w = new HaWorld();
   haLoadArena(w, true);
   const net = new HaNetSim(w);

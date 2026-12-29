@@ -1,3 +1,4 @@
+import { haMap } from './maps';
 import type { HaQuat, HaVec, HaWorld } from './world';
 
 export interface HaBox { c: HaVec; h: HaVec; rot?: HaQuat }
@@ -51,7 +52,12 @@ export const HA_SPAWNS: HaVec[] = [
 ];
 
 /** Monta o cenário. `props: false` é a previsão do aparelho (só o que é fixo). IDs das coisas começam em 1000. */
-export function haLoadArena(world: HaWorld, props: boolean): void {
+export function haLoadArena(world: HaWorld, props: boolean, mapId?: string): void {
+  // com mapa (spec 094) carrega as caixas dele; sem mapa é a arena antiga com caixas para empurrar
+  if (mapId) {
+    for (const b of haMap(mapId).boxes) world.addStaticBox(b.c, b.h, b.rot);
+    return;
+  }
   for (const b of HA_ARENA_BOXES) world.addStaticBox(b.c, b.h, b.rot);
   if (!props) return;
   HA_PROP_SPAWNS.forEach((p, i) => world.addProp(1000 + i, p.c, p.h, p.density));

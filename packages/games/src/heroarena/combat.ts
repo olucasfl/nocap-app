@@ -2,7 +2,7 @@ import type { HaPlayerState, HaVec } from './world';
 
 /** Animação que cada aparelho desenha para um herói (vai no quadro, 1 número). */
 /** `cast` = poder de dano (Q), `castDef` = defesa (E), `castMove` = movimento (Shift): cada um tem animação própria. */
-export const HA_ACT = { none: 0, punch: 1, hurt: 2, dead: 3, cast: 4, castDef: 5, castMove: 6 } as const;
+export const HA_ACT = { none: 0, punch: 1, hurt: 2, dead: 3, cast: 4, castDef: 5, castMove: 6, ult: 7, stun: 8 } as const;
 export type HaAct = (typeof HA_ACT)[keyof typeof HA_ACT];
 
 /**
@@ -50,7 +50,7 @@ export function haPunchHits(att: HaPlayerState, tgt: HaPlayerState): boolean {
 }
 
 /** Tipos de poder (spec 093, seção do kit). */
-export type HaAbilityKind = 'blast' | 'dash' | 'leap' | 'pull' | 'slam' | 'guard' | 'thunder' | 'evade' | 'charge';
+export type HaAbilityKind = 'blast' | 'dash' | 'leap' | 'pull' | 'slam' | 'guard' | 'thunder' | 'evade' | 'charge' | 'web360' | 'unibeam' | 'bifrost' | 'shock';
 
 export interface HaAbility {
   kind: HaAbilityKind;
@@ -69,10 +69,17 @@ export interface HaAbility {
   /** Se maior que 0, o poder também põe o herói em guarda por tantos ticks, deixando passar só `takes` do dano (0 a 1). */
   duration: number;
   takes: number;
+  /** Lentidão (ticks) e prisão/atordoamento (ticks) que o poder põe em quem acerta. */
+  slow: number;
+  stun: number;
+  /** Janela de aparar (ticks, desde o início da guarda): dano que chega nela volta para quem bateu. */
+  parry: number;
+  /** Texto curto do poder na tela (pt-BR). */
+  desc: string;
 }
 
 const ab = (a: Partial<HaAbility> & Pick<HaAbility, 'kind' | 'name' | 'cd'>): HaAbility =>
-  ({ windup: 10, damage: 0, range: 0, radius: 0, knock: 0, knockUp: 0, duration: 0, takes: 0.3, ...a });
+  ({ windup: 10, damage: 0, range: 0, radius: 0, knock: 0, knockUp: 0, duration: 0, takes: 0.3, slow: 0, stun: 0, parry: 0, desc: '', ...a });
 
 /** Posição de cada poder no kit e a tecla que o dispara (`HaInput.ab` = posição + 1). */
 export const HA_SLOT = { attack: 0, defense: 1, move: 2 } as const;
@@ -89,6 +96,11 @@ export interface HaKit {
   power: number;
   /** [dano (Q), defesa (E), movimento (Shift)]. */
   abilities: [HaAbility, HaAbility, HaAbility];
+  /** Ultimate (R): carrega com dano causado e recebido e com o tempo. */
+  ult: HaAbility;
+  /** Função na equipe e a passiva, em texto (pt-BR). */
+  title: string;
+  passive: string;
 }
 
 /**
@@ -100,36 +112,44 @@ export const HA_KIT_NAMES = ['Armadura', 'Tecelão', 'Bastião', 'Estrondo'] as 
 
 export const HA_KITS: HaKit[] = [
   {
-    id: 'armadura', role: 'ATIRADOR', hp: 100, speed: 1, power: 1,
+    id: 'armadura', role: 'ATIRADOR', title: 'Artilheiro aéreo', hp: 100, speed: 1, power: 1,
+    passive: 'Sobrecarga do reator: cada poder que acerta aumenta o dano dos repulsores em 8%, até 3 vezes.',
     abilities: [
-      ab({ kind: 'blast', name: 'Rajada', cd: 150, windup: 12, damage: 20, range: 22, radius: 0.55, knock: 9, knockUp: 3 }),
-      ab({ kind: 'guard', name: 'Escudo de energia', cd: 300, windup: 4, duration: 110, takes: 0.5 }),
-      ab({ kind: 'dash', name: 'Impulso', cd: 210, windup: 4, knock: 17, knockUp: 1.5 }),
+      ab({ kind: 'blast', name: 'Rajada repulsora', cd: 150, windup: 12, damage: 20, range: 22, radius: 0.55, knock: 9, knockUp: 3, desc: 'Disparo veloz em linha reta.' }),
+      ab({ kind: 'guard', name: 'Escudo de energia', cd: 300, windup: 4, duration: 110, takes: 0.5, desc: 'Reduz pela metade o dano que chega.' }),
+      ab({ kind: 'dash', name: 'Voo supersônico', cd: 210, windup: 4, knock: 17, knockUp: 1.5, desc: 'Impulso rápido para a frente.' }),
     ],
+    ult: ab({ kind: 'unibeam', name: 'Unibeam máximo', cd: 0, windup: 48, damage: 9, range: 40, radius: 1.3, knock: 3, knockUp: 1, duration: 66, desc: 'Carrega o reator por 0,8 s e dispara um feixe contínuo que atravessa a arena.' }),
   },
   {
-    id: 'tecelao', role: 'CAÇADOR', hp: 80, speed: 1.25, power: 1.25,
+    id: 'tecelao', role: 'CAÇADOR', title: 'Assassino de mobilidade', hp: 80, speed: 1.25, power: 1.25,
+    passive: 'Sentido de perigo: depois de usar o balanço ganha +15% de velocidade por 2 s.',
     abilities: [
-      ab({ kind: 'pull', name: 'Fio', cd: 180, windup: 10, damage: 8, range: 15, radius: 0.6, knock: 15, knockUp: 3 }),
-      ab({ kind: 'evade', name: 'Esquiva', cd: 240, windup: 2, duration: 36, takes: 0, knock: 9, knockUp: 3 }),
-      ab({ kind: 'leap', name: 'Balanço', cd: 150, windup: 4, knock: 14, knockUp: 10 }),
+      ab({ kind: 'pull', name: 'Teia', cd: 180, windup: 10, damage: 8, range: 15, radius: 0.6, knock: 15, knockUp: 3, slow: 90, desc: 'Teia que puxa e deixa o alvo lento. No ar vira chute mergulhado em área.' }),
+      ab({ kind: 'evade', name: 'Esquiva', cd: 240, windup: 2, duration: 36, takes: 0, knock: 9, knockUp: 3, desc: 'Pula para trás e fica intocável.' }),
+      ab({ kind: 'leap', name: 'Balanço de teia', cd: 150, windup: 4, knock: 14, knockUp: 10, desc: 'Prende a teia no ponto alto mais próximo e balança.' }),
     ],
+    ult: ab({ kind: 'web360', name: 'Tempestade de teias', cd: 0, windup: 14, damage: 26, radius: 10, knock: 3, knockUp: 9, stun: 90, slow: 150, desc: 'Salta e dispara teias em 360°, prendendo todos num raio de 10 m.' }),
   },
   {
-    id: 'bastiao', role: 'TANQUE', hp: 170, speed: 0.85, power: 0.9,
+    id: 'bastiao', role: 'TANQUE', title: 'Vanguarda tática', hp: 170, speed: 0.85, power: 0.9,
+    passive: 'Liderança inabalável: leva 15% menos dano de frente e regenera escudo fora de combate.',
     abilities: [
-      ab({ kind: 'slam', name: 'Impacto', cd: 240, windup: 14, damage: 16, radius: 3.4, knock: 10, knockUp: 6 }),
-      ab({ kind: 'guard', name: 'Guarda', cd: 360, windup: 4, duration: 150, takes: 0.3 }),
-      ab({ kind: 'charge', name: 'Investida', cd: 210, windup: 6, damage: 14, range: 4, radius: 1.1, knock: 14, knockUp: 3 }),
+      ab({ kind: 'slam', name: 'Impacto de escudo', cd: 240, windup: 14, damage: 16, radius: 3.4, knock: 10, knockUp: 6, desc: 'Golpe no chão que empurra quem está em volta.' }),
+      ab({ kind: 'guard', name: 'Postura defensiva', cd: 360, windup: 4, duration: 150, takes: 0.3, parry: 24, desc: 'Ergue o escudo; nos primeiros 0,4 s reflete o golpe de volta.' }),
+      ab({ kind: 'charge', name: 'Investida de escudo', cd: 210, windup: 6, damage: 14, range: 4, radius: 1.1, knock: 14, knockUp: 3, desc: 'Corre com o escudo à frente empurrando quem estiver no caminho.' }),
     ],
+    ult: ab({ kind: 'shock', name: 'Onda de choque estelar', cd: 0, windup: 16, damage: 22, radius: 9, knock: 22, knockUp: 7, desc: 'Golpeia o chão: onda que arremessa inimigos e dá escudo extra aos aliados.' }),
   },
   {
-    id: 'estrondo', role: 'TROVÃO', hp: 125, speed: 0.92, power: 1.35,
+    id: 'estrondo', role: 'TROVÃO', title: 'Bruiser de controle de área', hp: 125, speed: 0.92, power: 1.35,
+    passive: 'Fúria da tempestade: a cada 3 socos solta um arco elétrico que salta entre os inimigos perto.',
     abilities: [
-      ab({ kind: 'thunder', name: 'Trovão', cd: 240, windup: 18, damage: 24, range: 7, radius: 3, knock: 4, knockUp: 9 }),
-      ab({ kind: 'slam', name: 'Tempestade', cd: 300, windup: 8, damage: 6, radius: 4, knock: 14, knockUp: 4, duration: 60, takes: 0.6 }),
-      ab({ kind: 'leap', name: 'Voo', cd: 180, windup: 4, knock: 11, knockUp: 17 }),
+      ab({ kind: 'thunder', name: 'Trovão', cd: 240, windup: 18, damage: 24, range: 7, radius: 3, knock: 4, knockUp: 9, stun: 24, desc: 'Raio que cai logo à frente.' }),
+      ab({ kind: 'slam', name: 'Campo eletromagnético', cd: 300, windup: 8, damage: 6, radius: 4, knock: 14, knockUp: 4, duration: 60, takes: 0.6, slow: 60, desc: 'Cúpula elétrica que empurra, freia e protege.' }),
+      ab({ kind: 'leap', name: 'Voo do martelo', cd: 180, windup: 4, knock: 11, knockUp: 17, desc: 'Lança-se ao céu girando o martelo.' }),
     ],
+    ult: ab({ kind: 'bifrost', name: 'Impacto da Bifrost', cd: 0, windup: 36, damage: 38, range: 11, radius: 5.5, knock: 12, knockUp: 10, stun: 75, desc: 'Sobe aos céus e desaba no ponto alvo com um raio colossal que atordoa.' }),
   },
 ];
 
@@ -142,8 +162,11 @@ export const HA_EVENT_TICKS = 40;
 /** Animação de lançar um poder dura isto (ticks). */
 export const HA_CAST_ANIM = 24;
 
+/** Ultimate: carga de 0 a 100. Ganha com dano causado, dano recebido e tempo. */
+export const HA_ULT = { max: 100, perDealt: 0.55, perTaken: 0.3, perTick: 0.012, kill: 8 } as const;
+
 /** Efeitos que o servidor manda para o aparelho desenhar (raio, anel, relâmpago, aura). */
-export const HA_FX = { beam: 1, ring: 2, bolt: 3, aura: 4, pull: 5 } as const;
+export const HA_FX = { beam: 1, ring: 2, bolt: 3, aura: 4, pull: 5, web: 6, unibeam: 7, bifrost: 8, shock: 9, swing: 10, arc: 11, orb: 12, parry: 13 } as const;
 export type HaFxKind = (typeof HA_FX)[keyof typeof HA_FX];
 export interface HaEvent {
   id: number;

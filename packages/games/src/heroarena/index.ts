@@ -6,3 +6,4 @@ export * from './combat';
 export * from './net';
 export * from './modes';
 export * from './bot';
+export * from './maps';
