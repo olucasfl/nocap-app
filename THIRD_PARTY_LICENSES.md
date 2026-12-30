@@ -48,7 +48,3 @@ repositório só entram depois de conferida a licença de cada um.
 ## Night Hunt: Slash The Hordes (licença NÃO confirmada)
 
 Arte, animações, sons, música, fontes bitmap e números de regra do Night Hunt vêm de `github.com/MartinKral/Slash-The-Hordes` (aberto "with the courtesy of Y8.com"; o repositório não traz licença). Uso por decisão do Lucas para desenvolvimento. **Confirmar com a Y8.com e o autor, ou trocar o material, antes de publicar.** Detalhes em `docs/ASSETS-NIGHTHUNT.md`.
-
-## Rapier
-
-https://github.com/dimforge/rapier.js (Apache-2.0). Física 3D em WebAssembly (`@dimforge/rapier3d-compat`) da Arena de Heróis (spec 093), em `packages/games/src/heroarena`.

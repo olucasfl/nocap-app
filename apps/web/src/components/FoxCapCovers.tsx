@@ -459,34 +459,3 @@ export function NightHuntArt() {
     </svg>
   );
 }
-
-/** Arena de Heróis: os quatro heróis (armadura ciano, fita turquesa, escudo verde, raio violeta) sobre a arena de aço. */
-export function HeroArenaArt() {
-  return (
-    <svg className="ha ha-hero" viewBox="0 0 200 150" aria-hidden="true">
-      <ellipse cx="100" cy="122" rx="92" ry="22" {...hard} transform="translate(0 5)" />
-      <ellipse cx="100" cy="122" rx="92" ry="22" fill="#26344f" {...stroke} />
-      <ellipse cx="100" cy="122" rx="62" ry="13" fill="none" stroke="#ffc21a" strokeWidth="3" strokeDasharray="6 6" />
-      <g className="ha-spark">
-        <path d="M170 28l6 11 11 6-11 6-6 11-6-11-11-6 11-6z" fill="#ffc21a" {...thin} />
-      </g>
-      <g className="ha-float c">
-        <path d="M30 24l22 8-9 10 14 4-30 24 7-20-12-4z" fill="#a58bff" {...thin} />
-      </g>
-      <g className="ha-bob">
-        <path d="M68 70c-18 8-26 24-30 40 14-4 22-12 32-24z" fill="#22d3d0" {...thin} />
-        <path d="M132 70c18 8 26 24 30 40-14-4-22-12-32-24z" fill="#22d3d0" {...thin} />
-        <rect x="72" y="66" width="56" height="52" rx="14" fill="#2f4a7a" {...stroke} />
-        <rect x="80" y="40" width="40" height="36" rx="16" fill="#e9eef7" {...stroke} />
-        <rect x="85" y="52" width="30" height="10" rx="5" fill="#5fd8ff" {...thin} />
-        <circle cx="100" cy="92" r="9" fill="#5fd8ff" {...thin} />
-        <path d="M84 118l-4 16M116 118l4 16" {...stroke} stroke={INK} strokeWidth="7" strokeLinecap="round" />
-        <path d="M84 118l-4 16M116 118l4 16" fill="none" stroke="#5fd8ff" strokeWidth="3" strokeLinecap="round" />
-      </g>
-      <g transform="translate(150 96)">
-        <path d="M0 -20L16 -11V9L0 20L-16 9V-11z" fill="#4cd47f" {...stroke} />
-        <path d="M0 -10L8 -5V5L0 10L-8 5V-5z" fill="#c9f5d9" {...thin} />
-      </g>
-    </svg>
-  );
-}

@@ -20,7 +20,6 @@ export const GAME_LABELS: Record<string, string> = {
   counterfox: 'Counter Fox',
   minigolf: 'Mini Golf',
   nighthunt: 'Night Hunt',
-  heroarena: 'Arena de Heróis',
   impostor: 'Impostor',
   mimica: 'Mímica',
 };
@@ -34,7 +33,6 @@ const PATH_GAMES: [RegExp, string][] = [
   [/^\/words(\/|$)/, 'words'],
   [/^\/minigolf(\/|$)/, 'minigolf'],
   [/^\/nighthunt(\/|$)/, 'nighthunt'],
-  [/^\/fox-cap\/heroi-(sala|teste|treino)(\/|$)/, 'heroarena'],
   [/^\/mesa\/impostor(\/|$)/, 'impostor'],
   [/^\/mesa\/mimica(\/|$)/, 'mimica'],
   [/^\/fox-cap\/desmorona(\/|$)/, 'desmorona'],

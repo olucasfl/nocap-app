@@ -18,7 +18,6 @@ const GAME_NAME: Record<RoomGame, string> = {
   bola: 'Fut Fox',
   pingpong: 'Ping Fox!',
   foxshot: 'Counter Fox',
-  heroarena: 'Arena de Heróis',
   foxcap: 'Sala',
 };
 

@@ -23,7 +23,6 @@ export type RoomGame =
   | 'bola'
   | 'pingpong'
   | 'foxshot'
-  | 'heroarena'
   | 'foxcap';
 export type Phase =
   | 'lobby'
@@ -296,19 +295,6 @@ export interface BolaRoomState {
 }
 
 /** Counter Fox em sala (spec 057): regras, quem joga e a tabela de pontos (o quadro rápido vem por `fss`). */
-/** Arena de Heróis (spec 093): quem é cada vaga numérica do mundo da sala. O quadro `has` chega por `subscribeRoom`. */
-export interface HeroArenaRoomState {
-  startAt: number | null;
-  roster: { slot: number; id: string; name: string; kit: number; bot?: boolean }[];
-  /** Bots da sala (só o líder mexe, no lobby): herói e dificuldade (0 fácil a 2 difícil). */
-  bots: { id: string; kit: number; level: number }[];
-  /** Resultado da última partida: quem venceu (vazio = empate) e os abates de cada um. */
-  result: { winner: string; rows: { name: string; kit: number; kills: number; bot: boolean }[] } | null;
-  /** Herói de cada pessoa na sala (a escolha dela ou, sem escolha, a ordem de entrada). */
-  picks: { id: string; kit: number }[];
-  hz: number;
-}
-
 export interface FoxShotRoomState {
   minutes: number;
   bots: number;
@@ -378,7 +364,6 @@ export interface RoomSnapshot {
   bola?: BolaRoomState;
   pingpong?: PingRoomState;
   foxshot?: FoxShotRoomState;
-  heroarena?: HeroArenaRoomState;
 }
 
 /** Estado do Impostor em sala (spec 088), por pessoa: o papel de cada um só chega a ele mesmo. */

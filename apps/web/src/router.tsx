@@ -239,24 +239,6 @@ const foxGpItemsRoute = createRoute({
   component: lazyRouteComponent(() => import('@/games/foxgp/GpItemsPreview'), 'GpItemsPreview'),
 });
 
-const heroArenaTestRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/fox-cap/heroi-teste',
-  component: lazyRouteComponent(() => import('@/games/heroarena/HeroArenaTestPage'), 'HeroArenaTestPage'),
-});
-
-const heroArenaTrainRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/fox-cap/heroi-treino',
-  component: lazyRouteComponent(() => import('@/games/heroarena/HeroTrainingPage'), 'HeroTrainingPage'),
-});
-
-const heroArenaRoomRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/fox-cap/heroi-sala',
-  component: lazyRouteComponent(() => import('@/games/heroarena/HeroArenaRoomPage'), 'HeroArenaRoomPage'),
-});
-
 const counterFoxRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/fox-cap/counter-fox',
@@ -427,9 +409,6 @@ const routeTree = rootRoute.addChildren([
   foxShotTestRoute,
   counterFoxRoute,
   foxGpItemsRoute,
-  heroArenaTestRoute,
-  heroArenaRoomRoute,
-  heroArenaTrainRoute,
   wordsRoute,
   wordsClassicRoute,
   wordsClassicPlayRoute,

@@ -15,28 +15,6 @@ const OUT = process.env.AUDIT_OUT ?? 'test-results/mobile-audit';
 
 /** Grupos de telas (um commit por grupo). Chave: nome do grupo; valor: [nome da tela, rota]. */
 type Act = (page: Page) => Promise<void>;
-/** Cria uma sala da Arena de Heróis (e, se `play`, começa a partida) falando com o servidor real, sem o mock de HTTP. */
-async function openHeroRoom(page: Page, play: boolean): Promise<void> {
-  await page.unroute(/localhost:3333/).catch(() => undefined);
-  // pessoa nova a cada aparelho: o servidor guarda quem já está numa sala e recusaria uma segunda sala da mesma pessoa
-  await page.evaluate(() => {
-    const id = `audit${Math.random().toString(36).slice(2, 8)}`;
-    localStorage.setItem('nocap-token', id);
-    localStorage.setItem('nocap-user', JSON.stringify({ id, username: id, email: `${id}@x.test`, name: id }));
-  });
-  await page.getByRole('button', { name: 'Criar sala' }).click();
-  await page.locator('[data-testid=ha-code]').waitFor({ timeout: 15_000 });
-  await page.waitForTimeout(1500);
-  // com bots: o lobby mostra a lista, o modo e os controles do líder; a partida precisa de pelo menos 2 heróis
-  await page.getByRole('button', { name: /Completar com bots/ }).click();
-  await page.waitForTimeout(500);
-  if (play) {
-    await page.getByRole('button', { name: 'Começar' }).click();
-    await page.locator('.hx-hud').waitFor({ timeout: 60_000 });
-    await page.waitForTimeout(2500);
-  }
-}
-
 export const GROUPS: Record<string, [string, string, Act?][]> = {
   hub: [
     ['hub', '/'],
@@ -99,13 +77,6 @@ export const GROUPS: Record<string, [string, string, Act?][]> = {
     ['desmorona', '/fox-cap/desmorona'],
     ['bola', '/fox-cap/bola'],
     ['counter-fox', '/fox-cap/counter-fox'],
-    ['heroi-sala', '/fox-cap/heroi-sala'],
-    ['heroi-treino', '/fox-cap/heroi-treino'],
-  ],
-  // precisa do servidor de salas de verdade em :3333 (o mock de HTTP não fala Colyseus): ver `HEROARENA_ROOM` abaixo
-  heroarena: [
-    ['heroi-lobby', '/fox-cap/heroi-sala', async (page) => { await openHeroRoom(page, false); }],
-    ['heroi-partida', '/fox-cap/heroi-sala', async (page) => { await openHeroRoom(page, true); }],
   ],
   minigolf: [
     ['golf-home', '/minigolf'],
@@ -129,7 +100,7 @@ for (const [group, routes] of Object.entries(GROUPS)) {
   for (const [name, url, act] of routes) {
     test(`mobile ${group} / ${name}`, async ({ page, context }, info) => {
       test.skip(info.project.name !== 'desktop', 'um projeto basta');
-      test.setTimeout(group === 'heroarena' ? 900_000 : 120_000);
+      test.setTimeout(120_000);
       await installApi(page);
       const cdp = await context.newCDPSession(page);
       // AUDIT_PWA=1: simula o app instalado (sem barra do navegador; o app troca estilos por `display-mode: standalone`)

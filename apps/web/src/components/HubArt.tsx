@@ -730,7 +730,7 @@ export function FoxAvatar({ fur, cap = '#2f5bff' }: { fur: string; cap?: string 
 }
 
 // as capas dos jogos soltos moram em `FoxCapCovers.tsx` (as do Palavras, Cores e Mente ficam aqui)
-export { AtravessaArt, BolaArt, CounterFoxArt, DesmoronaArt, FoxGpArt, HeroArenaArt, MiniGolfArt, NightHuntArt, PingArt } from './FoxCapCovers';
+export { AtravessaArt, BolaArt, CounterFoxArt, DesmoronaArt, FoxGpArt, MiniGolfArt, NightHuntArt, PingArt } from './FoxCapCovers';
 
 /** Capa do Social Table Games: a mesa sob a lâmpada, cinco fichas com os personagens em roda e a lupa no meio. */
 const SEATS: [string, string][] = [

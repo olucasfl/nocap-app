@@ -49,10 +49,6 @@ export default defineConfig(({ mode, command }) => {
         // em desenvolvimento o jogo lê o motor direto do código-fonte: nunca fica com o pacote compilado desatualizado
         ...(command === 'serve'
           ? {
-              // o subcaminho vem ANTES: o alias de texto casa por prefixo e `@nocap/games` engoliria `@nocap/games/heroarena`
-              '@nocap/games/heroarena': fileURLToPath(
-                new URL('../../packages/games/src/heroarena/index.ts', import.meta.url),
-              ),
               '@nocap/games': fileURLToPath(
                 new URL('../../packages/games/src/index.ts', import.meta.url),
               ),
@@ -132,15 +128,8 @@ export default defineConfig(({ mode, command }) => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
           // A prévia de compartilhamento é só para crawlers: não precisa ficar no cache do app.
-          // A cena 3D da Arena de Heróis (Three + Rapier, ~4 MB) passa do limite de 2 MiB do precache: ela entra no cache
-          // na primeira partida (regra abaixo), em vez de pesar na instalação do app.
-          globIgnores: ['og-image.png', 'assets/HeroScene-*.js'],
+          globIgnores: ['og-image.png'],
           runtimeCaching: [
-            {
-              urlPattern: /\/assets\/HeroScene-.*\.js$/,
-              handler: 'CacheFirst',
-              options: { cacheName: 'hero-scene', expiration: { maxEntries: 2 } },
-            },
             {
               // Fontes do Google: ficam em cache para o app abrir offline com a cara certa.
               urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,
